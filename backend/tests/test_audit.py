@@ -248,6 +248,27 @@ def test_one_scheduler_run_rings_each_woman_at_most_once(client, db, auth):
     assert max(per_woman.values()) == 1, per_woman
 
 
+# ------------------------------------------------------------- EMG-8
+
+
+def test_the_ten_minute_job_reminds_about_stuck_cases(client, db, auth):
+    """The reminder ran only from the daily job, so 'two hours' meant a day."""
+    hawa = _patient(db, "Hawa Sulemana")
+    case = Emergency(patient_id=hawa.id, reason_codes=["sign.bleeding"],
+                     status="dispatching",
+                     created_at=dt.datetime.utcnow() - dt.timedelta(hours=5))
+    db.add(case)
+    db.commit()
+    start = db.query(Message).count()
+    out = client.post("/api/telephony/run-callbacks", headers=auth).json()
+    assert out["stale_emergencies"]["nudged"] >= 1
+    assert [t for t in _texts(db, start) if "STILL OPEN" in t and "Hawa" in t]
+    db.expire_all()
+    case = db.get(Emergency, case.id)
+    case.status = "closed"
+    db.commit()
+
+
 # ------------------------------------------- EMG-1, -2, -3, TEL-4, TEL-5
 
 

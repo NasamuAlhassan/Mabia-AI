@@ -529,8 +529,13 @@ def run_callbacks(db: Session = Depends(get_db),
         request_row.called_at = dt.datetime.utcnow()
         placed.append({"phone": request_row.phone, "ok": result.ok,
                        "error": result.error, "session_id": session.id})
+    # The stuck-case reminder rode only on the daily 08:00 run, so "two hours
+    # without anyone moving this on" was in practice up to a day. This job
+    # runs every ten minutes; the reminder still fires once per case per
+    # STALE_AFTER_HOURS, because it stamps nudged_at.
+    stale = services.nudge_stale_emergencies(db)
     db.commit()
-    return {"placed": placed, "count": len(placed)}
+    return {"placed": placed, "count": len(placed), "stale_emergencies": stale}
 
 
 @router.post("/flash")

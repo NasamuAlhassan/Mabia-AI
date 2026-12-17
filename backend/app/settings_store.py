@@ -219,6 +219,16 @@ def readiness(db: Session) -> Dict[str, object]:
         "detail": base_url or
         "Missing — a call will connect and then go silent, because Africa's "
         "Talking has nowhere to ask what to play"})
+    # Not a blocker for placing calls, so it does not touch can_call -- but a
+    # live deployment without it answers anyone who posts to the webhooks.
+    webhook_secret = bool(os.getenv("WEBHOOK_TOKEN", "").strip())
+    checks.append({
+        "name": "Webhook token", "ok": webhook_secret,
+        "detail": "Set. Callback URLs given to Africa's Talking carry it."
+        if webhook_secret else
+        "Not set — anyone can post keypresses and USSD requests to this "
+        "service. Set WEBHOOK_TOKEN and add ?token=<value> to the callback "
+        "URLs in the Africa's Talking dashboard."})
     checks.append({"name": "Test phone", "ok": bool(test_phone),
                    "detail": test_phone or "Missing — set one to try a real call"})
 

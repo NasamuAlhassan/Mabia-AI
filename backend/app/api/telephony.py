@@ -7,7 +7,8 @@ call, not a slow page.
 import datetime as dt
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Form, Header, Request, Response
+from fastapi import (APIRouter, Depends, Form, Header, HTTPException, Request,
+                     Response)
 from sqlalchemy.orm import Session
 
 from .. import events as ev
@@ -16,7 +17,7 @@ from .. import settings_store as store
 from ..db import get_db
 from ..models import (CallbackRequest, CallSession, Dispatch, Emergency,
                       Patient, User, UssdSession)
-from ..security import current_user
+from ..security import current_user, reach_clause
 from ..telephony import ivr
 from ..telephony import service as tel
 from .. import phones
@@ -28,6 +29,27 @@ XML = "application/xml"
 
 def _xml(body: str) -> Response:
     return Response(content=body, media_type=XML)
+
+
+def _from_provider(request: Request) -> None:
+    """Refuse a webhook that does not carry the shared secret, when one is set.
+
+    Nothing else identifies the sender of these requests. Without it anyone
+    could post a keypress into a woman's open call -- report or erase a danger
+    sign, accept a dispatch as a driver, hang the call up -- or read the RED
+    list over USSD by posting a worker's phone number. The secret travels in
+    the callback URL, which is the one thing only the provider is given.
+
+    A dependency, not a check in the handler: the on-screen simulator calls
+    the handler directly and is already behind sign-in.
+    """
+    import hmac
+    expected = tel.webhook_token()
+    if not expected:
+        return
+    supplied = request.query_params.get("token", "")
+    if not hmac.compare_digest(supplied.encode(), expected.encode()):
+        raise HTTPException(403, "Unknown caller")
 
 
 def _find_session(db: Session, session_id: str, caller: str, destination: str,
@@ -50,9 +72,14 @@ def _find_session(db: Session, session_id: str, caller: str, destination: str,
 
     phone = destination if direction == "outbound" else caller
     if phone:
+        # Only a session the provider has not yet named. Matching any open
+        # session let a request with an invented id take over a call that was
+        # already bound -- rebinding it, so the genuine provider's next
+        # keypress got "could not be matched".
         session = (db.query(CallSession)
                      .filter(CallSession.phone == phone,
                              CallSession.direction == direction,
+                             CallSession.provider_session_id.is_(None),
                              CallSession.ended_at.is_(None))
                      .order_by(CallSession.started_at.desc())
                      .first())
@@ -63,7 +90,7 @@ def _find_session(db: Session, session_id: str, caller: str, destination: str,
     return None
 
 
-@router.post("/voice")
+@router.post("/voice", dependencies=[Depends(_from_provider)])
 async def voice(request: Request, db: Session = Depends(get_db)):
     form = await request.form()
     session_id = (form.get("sessionId") or "").strip()
@@ -346,7 +373,7 @@ def _after_call(db: Session, session: CallSession, keep_open: bool = False) -> N
 # ------------------------------------------------------------------ USSD
 
 
-@router.post("/ussd")
+@router.post("/ussd", dependencies=[Depends(_from_provider)])
 async def ussd(request: Request, db: Session = Depends(get_db)):
     """USSD pulls; it cannot push.
 
@@ -389,10 +416,13 @@ def _ussd_screen(db: Session, user: User, steps) -> str:
     choice = steps[0]
     if choice in ("1", "2"):
         level = "red" if choice == "1" else "amber"
+        # Her own caseload, as on every other screen, and in a stable order
+        # so "2" on the detail screen is the woman who was second on the list.
         rows = (db.query(Patient, PatientState)
                   .join(PatientState, PatientState.patient_id == Patient.id)
                   .filter(PatientState.risk_level == level,
-                          Patient.status == "active")
+                          Patient.status == "active", reach_clause(user))
+                  .order_by(Patient.name, Patient.id)
                   .limit(4).all())
         if not rows:
             return "END No {} cases right now.".format(level)
@@ -403,7 +433,10 @@ def _ussd_screen(db: Session, user: User, steps) -> str:
                                                   patient.community[:8]))
             return "\n".join(lines)[:180]
         try:
-            patient, state = rows[int(steps[1]) - 1]
+            index = int(steps[1])
+            if index < 1:
+                raise IndexError(index)   # 0 and -1 used to pick from the end
+            patient, state = rows[index - 1]
         except (ValueError, IndexError):
             return "END Not a valid choice."
         from ..engines.risk import labels_for

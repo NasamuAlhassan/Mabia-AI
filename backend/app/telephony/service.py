@@ -32,8 +32,22 @@ def base_url(db: Session) -> str:
     return store.get(db, "public_base_url") or env.public_base_url or ""
 
 
+def webhook_token() -> str:
+    """The shared secret the provider's callbacks must carry, if one is set.
+
+    Read per request so a deployment can turn it on without a code change.
+    """
+    import os
+    return os.getenv("WEBHOOK_TOKEN", "").strip()
+
+
 def callback_url(db: Session) -> str:
-    return "{}/api/telephony/voice".format(base_url(db).rstrip("/"))
+    url = "{}/api/telephony/voice".format(base_url(db).rstrip("/"))
+    token = webhook_token()
+    if token:
+        from urllib.parse import quote
+        url += "?token=" + quote(token, safe="")
+    return url
 
 
 # ------------------------------------------------------------------ SMS

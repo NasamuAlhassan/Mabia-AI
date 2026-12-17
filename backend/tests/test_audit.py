@@ -93,6 +93,63 @@ def test_a_device_cannot_push_what_only_the_server_records(
     assert db.get(PatientState, amina.id).risk_level == "red"
 
 
+# ------------------------------------------------- TEL-1, TEL-2, AUTH-7
+
+
+def test_with_a_webhook_token_set_the_webhooks_refuse_requests_without_it(
+        client, db, monkeypatch):
+    """Nothing identified the sender of a webhook request."""
+    from app.telephony import service as tel
+    monkeypatch.setenv("WEBHOOK_TOKEN", "s3cret-for-tests")
+    form = {"sessionId": "audit-x", "isActive": "1", "direction": "outbound",
+            "destinationNumber": "+233240000009"}
+    assert client.post("/api/telephony/voice", data=form).status_code == 403
+    assert client.post("/api/telephony/voice?token=wrong", data=form).status_code == 403
+    assert client.post("/api/telephony/voice?token=s3cret-for-tests",
+                       data=form).status_code == 200
+    ussd = {"sessionId": "audit-u", "phoneNumber": "+233200000001", "text": "1"}
+    assert client.post("/api/telephony/ussd", data=ussd).status_code == 403
+    assert client.post("/api/telephony/ussd?token=s3cret-for-tests",
+                       data=ussd).status_code == 200
+    # The URL handed to the provider for the next keypress carries it.
+    assert tel.callback_url(db).endswith("?token=s3cret-for-tests")
+
+
+def test_an_invented_session_id_cannot_take_over_a_bound_call(client, db):
+    """The phone-number fallback rebound calls the provider had already named."""
+    from app.models import CallSession
+    hawa = _patient(db, "Hawa Sulemana")
+    session = CallSession(id="audit-bound-call", patient_id=hawa.id,
+                          direction="outbound", phone=hawa.phone,
+                          provider="africastalking", purpose="outreach",
+                          provider_session_id="AT-genuine-1", state="greet",
+                          answers={}, transcript=[])
+    db.add(session)
+    db.commit()
+
+    r = client.post("/api/telephony/voice", data={
+        "sessionId": "made-up-by-anyone", "isActive": "1",
+        "direction": "outbound", "destinationNumber": hawa.phone,
+        "dtmfDigits": "1"})
+    assert "could not be matched" in r.text
+    db.expire_all()
+    assert db.get(CallSession, "audit-bound-call").provider_session_id == "AT-genuine-1"
+    assert db.get(CallSession, "audit-bound-call").state == "greet"
+
+
+def test_ussd_lists_only_the_workers_own_caseload(client, db):
+    """Posting any worker's number returned every facility's RED list."""
+    def screen(phone, text):
+        return client.post("/api/telephony/ussd", data={
+            "sessionId": "audit-ussd-" + phone + text, "phoneNumber": phone,
+            "text": text}).text
+
+    assert "Amina" in screen("+233200000001", "1")
+    assert "Amina" not in screen(OUTSIDER_PHONE, "1")
+    assert screen("+233200000001", "1*0") == "END Not a valid choice."
+    assert screen("+233200000001", "1*-1") == "END Not a valid choice."
+
+
 # ------------------------------------------------------------- DATA-1
 
 

@@ -603,6 +603,7 @@ def test_an_environment_key_makes_the_provider_ready(db, monkeypatch):
     monkeypatch.setenv("AT_USERNAME", "sandbox")
     monkeypatch.setenv("AT_VOICE_NUMBER", "+233200000099")
     monkeypatch.setenv("PUBLIC_BASE_URL", "https://example.invalid")
+    monkeypatch.setenv("WEBHOOK_TOKEN", "t")
     ready = store.readiness(db)
     assert ready["can_call"] is True
     assert ready["can_sms"] is True

@@ -100,6 +100,7 @@ Root directory `backend`, from `render.yaml`:
 | `CORS_ORIGINS` | `https://mabia-ai.vercel.app` | The web app's origin. Vercel preview URLs are allowed by pattern as well, so preview builds keep working. |
 | `PUBLIC_BASE_URL` | `https://mabia-api.onrender.com` | Where Africa's Talking calls back during a call. Without it a call connects and then falls silent. |
 | `JWT_SECRET` | generated | Sign-in tokens. |
+| `WEBHOOK_TOKEN` | *not yet set* | Shared secret for the voice and USSD webhooks. When set, a request without `?token=<value>` is refused, and the callback URLs in the Africa's Talking dashboard must end in `?token=<value>`. Unset, anyone can post to the webhooks; Setup shows this as a red check. |
 | `SEED_ON_START` | `1` | Seeds the demo caseload into an empty database. |
 | `PYTHON_VERSION` | `3.11` | |
 | `DATABASE_URL` | Postgres | Set on the live deployment. Unset falls back to SQLite on the service's disk. See the note below. |

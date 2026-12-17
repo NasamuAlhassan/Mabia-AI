@@ -762,3 +762,39 @@ def test_a_benign_sync_after_a_cancelled_alarm_does_not_reopen_it(client, db, au
             "payload": {"signs": ["convulsions"]}, "occurred_at": now}
     client.post("/api/sync/push", headers=auth, json={"events": [fits]})
     assert emergencies() == 2
+
+
+# --- Re-audit RA-5: the provider's id must not overwrite the call's record ----
+
+def test_recording_the_providers_id_keeps_what_an_early_callback_wrote(db, monkeypatch):
+    """With Africa's Talking the first callback can land before the HTTP
+    reply. Its transcript entries were then replaced by the provider's id,
+    and the write that did it stayed uncommitted while the run went on."""
+    from app.models import CallSession
+    from app.telephony import service as tel
+    from app.telephony.base import SendResult
+
+    class FastProvider:
+        name = "africastalking"
+
+        def place_call(self, to, session_hint=None):
+            other = SessionLocal()           # the callback, on its own connection
+            row = other.get(CallSession, session_hint)
+            row.transcript = [{"said": "greeting"}]
+            other.commit()
+            other.close()
+            return SendResult(True, provider_id="ATVId_1")
+
+    monkeypatch.setattr(tel, "provider_for", lambda _db: FastProvider())
+    hawa = _patient(db, "Hawa Sulemana")
+    session, result = tel.start_call(db, phone=hawa.phone, patient_id=hawa.id,
+                                     purpose="outreach", language="english")
+    assert result.ok
+
+    other = SessionLocal()
+    try:
+        transcript = other.get(CallSession, session.id).transcript
+    finally:
+        other.close()
+    assert {"said": "greeting"} in transcript, transcript
+    assert {"provider_session": "ATVId_1"} in transcript, transcript

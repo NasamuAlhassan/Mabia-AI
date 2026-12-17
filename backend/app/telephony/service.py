@@ -105,8 +105,12 @@ def start_call(db: Session, *, phone: str, patient_id: Optional[str] = None,
     elif provider.name == "africastalking" and result.provider_id:
         # Africa's Talking assigns its own sessionId; keep ours as the key and
         # record theirs so the two can be reconciled in the transcript.
-        session.transcript = [{"provider_session": result.provider_id}]
-        db.flush()
+        # Added to what is there, and committed at once: her first callback can
+        # arrive before this reply, and replacing the transcript erased what it
+        # wrote, while the open write held up every webhook behind it.
+        session.transcript = ([{"provider_session": result.provider_id}]
+                              + list(session.transcript or []))
+        db.commit()
     return session, result
 
 

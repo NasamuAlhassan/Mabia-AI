@@ -50,7 +50,7 @@ jobs:
             -H "X-Cron-Token: $CRON_TOKEN" || echo 000)
           # Counts only: the body carries every caller's phone number, and
           # Actions logs are readable by anyone who can read the repo.
-          python3 -c 'import json, sys; d = json.load(open("/tmp/out")); print({k: (len(v) if isinstance(v, list) else v) for k, v in d.items() if isinstance(v, (list, int, float, bool))})' 2>/dev/null || echo "(no JSON body)"
+          python3 -c 'import json, sys; d = json.load(open("/tmp/out")); n = (int, float, bool); print({k: (len(v) if isinstance(v, list) else {a: b for a, b in v.items() if isinstance(b, n)} if isinstance(v, dict) else v) for k, v in d.items() if isinstance(v, (list, dict) + n)})' 2>/dev/null || echo "(no JSON body)"
           case "$code" in
             2*) exit 0 ;;
             000|502|503|504)

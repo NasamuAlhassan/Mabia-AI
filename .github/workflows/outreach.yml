@@ -55,4 +55,4 @@ jobs:
             -H "X-Cron-Token: $CRON_TOKEN")
           # Counts only. The body names the women rung and the stuck cases,
           # and Actions logs are readable by anyone who can read the repo.
-          echo "$response" | python3 -c 'import json, sys; d = json.load(sys.stdin); print({k: (len(v) if isinstance(v, list) else v) for k, v in d.items() if isinstance(v, (list, int, float, bool))})'
+          echo "$response" | python3 -c 'import json, sys; d = json.load(sys.stdin); n = (int, float, bool); print({k: (len(v) if isinstance(v, list) else {a: b for a, b in v.items() if isinstance(b, n)} if isinstance(v, dict) else v) for k, v in d.items() if isinstance(v, (list, dict) + n)})'

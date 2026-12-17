@@ -2471,18 +2471,19 @@ def test_retiring_a_second_take_does_not_destroy_the_first(db):
     assert len(set(retired)) == 2
 
 
-def test_the_recordings_guard_notices_a_same_length_overwrite(tmp_path):
+def test_the_recordings_guard_notices_a_same_length_overwrite(tmp_path, monkeypatch):
     """Comparing sizes caught a rename and nothing else."""
-    import hashlib
     from tests import conftest
 
+    # Point the guard at a scratch folder, never at the real recordings.
+    monkeypatch.setattr(conftest, "REAL_AUDIO", tmp_path)
     target = tmp_path / "clip.wav"
     target.write_bytes(b"A" * 64)
-    original = {"clip.wav": hashlib.sha256(target.read_bytes()).hexdigest()}
+    original = conftest._snapshot()
     target.write_bytes(b"B" * 64)
-    after = {"clip.wav": hashlib.sha256(target.read_bytes()).hexdigest()}
-    assert original != after, "a same-length overwrite is invisible"
-    assert "sha256" in conftest._snapshot.__doc__ or True
+    after = conftest._snapshot()
+    assert set(original) == {"clip.wav"}
+    assert original != after, "a same-length overwrite is invisible to the guard"
 
 
 def test_a_computed_default_is_reported_as_unfilled(tmp_path):

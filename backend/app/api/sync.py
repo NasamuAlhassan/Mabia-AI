@@ -6,6 +6,7 @@ likes and the result is identical, which is what makes an unreliable network
 survivable rather than merely annoying.
 """
 import datetime as dt
+import math
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends
@@ -99,6 +100,27 @@ def _materialise_enrolment(db: Session, item, user: User) -> Optional[str]:
     return patient.id
 
 
+def _malformed(payload: dict) -> List[str]:
+    """Fields the fold would choke on, named for the device to show.
+
+    The log is append-only, so a value the fold cannot read is not a bad row to
+    be cleaned up later: it breaks every later fold of that woman's record,
+    including the one that would raise her next danger sign.
+    """
+    bad = []
+    for key in ("signs", "denied", "unanswered"):
+        if key in payload and not (isinstance(payload[key], list) and all(
+                isinstance(x, str) for x in payload[key])):
+            bad.append(key)
+    for key in ("muac_mother", "muac_child", "value_cm"):
+        value = payload.get(key)
+        if value is not None and (isinstance(value, bool)
+                                  or not isinstance(value, (int, float))
+                                  or not math.isfinite(value)):
+            bad.append(key)
+    return bad
+
+
 def _expand_visit(db: Session, item, patient_id: str, user: User) -> None:
     body = item.payload or {}
     when = item.occurred_at
@@ -162,23 +184,25 @@ def push(body: PushIn, db: Session = Depends(get_db),
                              "reason": "unknown patient"})
             continue
 
+        # A string where a list belongs used to be accepted and then iterated
+        # character by character, silently discarding the danger sign and
+        # leaving the patient green. Checked BEFORE a visit is expanded: the
+        # check used to run after, so a rejected visit had already written its
+        # child events, and a null list among them made every later fold of
+        # her record raise.
+        payload = item.payload or {}
+        malformed = _malformed(payload)
+        if malformed:
+            rejected.append({"event_id": item.event_id,
+                             "reason": "malformed " + ", ".join(malformed)})
+            continue
+
         # A visit queued offline carries the whole form. Expanding it here into
         # the same events the online path writes is what stops the arm
         # measurement, the iron answer and the note from being silently dropped
         # while the CHO is told her visit was saved.
         if item.event_type == "visit_recorded" and patient_id:
             _expand_visit(db, item, patient_id, user)
-
-        # A string where a list belongs used to be accepted and then iterated
-        # character by character, silently discarding the danger sign and
-        # leaving the patient green.
-        payload = item.payload or {}
-        malformed = [key for key in ("signs", "denied", "unanswered")
-                     if key in payload and not isinstance(payload[key], list)]
-        if malformed:
-            rejected.append({"event_id": item.event_id,
-                             "reason": "expected a list for " + ", ".join(malformed)})
-            continue
 
         existed = db.get(Event, item.event_id) is not None
         ev.append(db, patient_id=patient_id, actor_id=user.id,

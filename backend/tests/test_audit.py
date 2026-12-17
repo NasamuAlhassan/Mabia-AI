@@ -93,6 +93,35 @@ def test_a_device_cannot_push_what_only_the_server_records(
     assert db.get(PatientState, amina.id).risk_level == "red"
 
 
+# ------------------------------------------------------------- DATA-3
+
+
+@pytest.mark.parametrize("suffix, payload", [
+    ("nulllist", {"signs": ["fever"], "denied": None, "muac_mother": 22.0}),
+    ("number", {"signs": [0]}),
+    ("muac", {"muac_mother": "abc"}),
+])
+def test_a_rejected_visit_writes_nothing_and_cannot_freeze_her_record(
+        client, db, auth, suffix, payload):
+    """The list check ran after the visit was expanded, so a 'rejected'
+    visit had already stored child events that made every later fold of her
+    record raise -- including the one for her next danger sign."""
+    rahma = _patient(db, "Rahma Osman")
+    before = db.query(Event).filter(Event.patient_id == rahma.id).count()
+    r = client.post("/api/sync/push", headers=auth, json={"events": [{
+        "event_id": "audit-bad-visit-" + suffix, "patient_id": rahma.id,
+        "event_type": "visit_recorded", "payload": payload,
+        "occurred_at": dt.datetime.utcnow().isoformat()}]})
+    assert r.status_code == 200
+    assert r.json()["accepted"] == 0 and len(r.json()["rejected"]) == 1
+    db.expire_all()
+    assert db.query(Event).filter(Event.patient_id == rahma.id).count() == before
+
+    r = client.post("/api/patients/{}/observations".format(rahma.id),
+                    headers=auth, json={"note": "checked on her"})
+    assert r.status_code == 200
+
+
 # ------------------------------------------------- AUTH-2, -3, -4, -9, -10
 
 

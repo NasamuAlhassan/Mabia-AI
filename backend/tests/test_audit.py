@@ -615,3 +615,60 @@ def test_the_scheduler_routes_refuse_a_token_for_an_account_that_does_not_exist(
 def test_the_scheduler_routes_still_accept_a_signed_in_worker(client, auth):
     r = client.post("/api/telephony/run-callbacks", headers=auth)
     assert r.status_code == 200, r.text
+
+
+# --- Re-audit RA-1: the scheduler must keep moving ----------------------------
+
+def _due_contacts_of(db, patient, n, days_ago):
+    from app.models import Contact
+    rows = (db.query(Contact)
+              .filter(Contact.patient_id == patient.id, Contact.status == "pending")
+              .order_by(Contact.week).limit(n).all())
+    for i, c in enumerate(rows):
+        c.due_date = dt.date.today() - dt.timedelta(days=days_ago - i)
+        c.attempts = 0
+    db.commit()
+    return rows
+
+
+def test_a_number_the_provider_refuses_is_retired_and_the_queue_moves_on(db, monkeypatch):
+    """Refused placements were not counted, so a number the provider rejects
+    stayed at the head of the queue for ever and nobody behind it was rung."""
+    from app import services
+    from app.models import Contact
+    from app.telephony.base import SendResult
+    from app.telephony.simulator import SimulatorProvider
+
+    bad = _patient(db, "Rahma Osman")
+    good = _patient(db, "Hawa Sulemana")
+    bad_contact = _due_contacts_of(db, bad, 1, days_ago=900)[0]
+    _due_contacts_of(db, good, 1, days_ago=899)
+
+    real = SimulatorProvider.place_call
+    def refuse_one(self, to, session_hint=None):
+        if to == bad.phone:
+            return SendResult(False, error="InvalidPhoneNumber")
+        return real(self, to, session_hint)
+    monkeypatch.setattr(SimulatorProvider, "place_call", refuse_one)
+
+    for _ in range(4):
+        services.run_due_contacts(db, limit=1)
+        db.commit()
+    db.expire_all()
+    assert db.get(Contact, bad_contact.id).status == "missed"
+    rung = [p["patient"] for p in services.run_due_contacts(db, limit=1)["placed"]]
+    db.commit()
+    assert rung == ["Hawa Sulemana"], rung
+
+
+def test_the_batch_limit_counts_women_not_contacts(db):
+    """A late enrollee's backlog used up the batch: one call to her, and
+    every other woman in the batch window was passed over."""
+    from app import services
+    late = _patient(db, "Amina Fuseini")
+    other = _patient(db, "Zeinab Mahama")
+    _due_contacts_of(db, late, 4, days_ago=950)
+    _due_contacts_of(db, other, 1, days_ago=940)
+    rung = {p["patient"] for p in services.run_due_contacts(db, limit=2)["placed"]}
+    db.commit()
+    assert {"Amina Fuseini", "Zeinab Mahama"} <= rung, rung

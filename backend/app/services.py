@@ -790,8 +790,13 @@ def run_due_contacts(db: Session, limit: int = 25) -> dict:
     # a woman enrolled late was rung six times at once, and the end of one of
     # those calls closed another on the same handset, so her answers landed in
     # the wrong call. Her other due contacts wait for a later run.
+    # The limit is on women rung, not on contacts read: counted in contacts,
+    # one late enrollee's backlog filled the batch and the women behind her
+    # were passed over on every run.
     rung = set()
-    for contact in due_contacts(db)[:limit]:
+    for contact in due_contacts(db):
+        if len(rung) >= limit:
+            break
         patient = db.get(Patient, contact.patient_id)
         # Never called and unreachable are different facts, and both were
         # written as "missed". A woman enrolled without consent, or already
@@ -821,12 +826,12 @@ def run_due_contacts(db: Session, limit: int = 25) -> dict:
         if patient.id in rung:
             continue
         rung.add(patient.id)
+        # Counted once here, whether or not the provider accepts the call. A
+        # refusal that was not counted (a number it rejects) kept the contact
+        # at the head of the queue for ever, and was never escalated to a visit.
+        contact.attempts = (contact.attempts or 0) + 1
         session, result = tel_service.outreach_call(db, patient, contact)
-        # An attempt is a call that rang. One the provider refused (no
-        # credit, a bad key) reached nobody, and counting it retired the
-        # contact after three refused runs with no call ever made.
         if result.ok:
-            contact.attempts = (contact.attempts or 0) + 1
             placed.append({"patient": patient.name, "week": contact.week,
                            "session_id": session.id})
         else:

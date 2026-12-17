@@ -93,6 +93,27 @@ def test_a_device_cannot_push_what_only_the_server_records(
     assert db.get(PatientState, amina.id).risk_level == "red"
 
 
+# ------------------------------------------------------------- DATA-1
+
+
+def test_a_danger_sign_synced_from_offline_opens_an_emergency(client, db, auth):
+    """The same visit raised an emergency online and none when queued
+    offline: no SMS, nothing to confirm, no driver."""
+    memuna = _patient(db, "Memuna Iddris")
+    messages = db.query(Message).filter(Message.kind == "red_alert").count()
+    r = client.post("/api/sync/push", headers=auth, json={"events": [{
+        "event_id": "audit-offline-bleeding", "patient_id": memuna.id,
+        "event_type": "visit_recorded", "payload": {"signs": ["bleeding"]},
+        "occurred_at": dt.datetime.utcnow().isoformat()}]})
+    assert r.json()["accepted"] == 1
+    db.expire_all()
+    open_cases = (db.query(Emergency)
+                    .filter(Emergency.patient_id == memuna.id,
+                            Emergency.status == "pending_validation").count())
+    assert open_cases == 1
+    assert db.query(Message).filter(Message.kind == "red_alert").count() == messages + 1
+
+
 # ------------------------------------------------------------- DATA-3
 
 
@@ -131,6 +152,7 @@ def test_an_outsider_cannot_write_a_danger_sign_on_another_facilitys_patient(
     the SMS to her health worker had all happened already."""
     memuna = _patient(db, "Memuna Iddris")
     events = db.query(Event).filter(Event.patient_id == memuna.id).count()
+    cases = db.query(Emergency).filter(Emergency.patient_id == memuna.id).count()
     messages = db.query(Message).count()
 
     r = client.post("/api/patients/{}/observations".format(memuna.id),
@@ -139,7 +161,7 @@ def test_an_outsider_cannot_write_a_danger_sign_on_another_facilitys_patient(
     assert r.status_code == 404
     db.expire_all()
     assert db.query(Event).filter(Event.patient_id == memuna.id).count() == events
-    assert db.query(Emergency).filter(Emergency.patient_id == memuna.id).count() == 0
+    assert db.query(Emergency).filter(Emergency.patient_id == memuna.id).count() == cases
     assert db.query(Message).count() == messages
 
 

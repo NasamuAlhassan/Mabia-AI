@@ -219,8 +219,17 @@ def push(body: PushIn, db: Session = Depends(get_db),
 
     # Re-fold once per patient, not once per event: a late batch lands in the
     # right place in history and the projection is rebuilt from the whole log.
+    #
+    # And a synced RED opens an emergency, exactly as the online visit does.
+    # Without this a danger sign recorded with no signal -- the case offline
+    # sync exists for -- turned her RED with nothing to confirm, no SMS to her
+    # health worker and no driver, until some later contact re-raised it.
+    from .. import services
     for patient_id in touched:
-        ev.refresh_state(db, patient_id)
+        state = ev.refresh_state(db, patient_id)
+        if state is not None and state.risk_level == "red" and not state.red_open:
+            services.raise_emergency(db, db.get(Patient, patient_id),
+                                     state.reason_codes or [], source="visit")
     db.commit()
     return {"accepted": accepted, "duplicates": duplicates,
             "rejected": rejected, "patients_refolded": len(touched)}

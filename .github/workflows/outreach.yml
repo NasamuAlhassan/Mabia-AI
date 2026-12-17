@@ -53,4 +53,6 @@ jobs:
           response=$(curl -sS --fail-with-body --max-time 180 \
             -X POST https://mabia-api.onrender.com/api/contacts/run-due \
             -H "X-Cron-Token: $CRON_TOKEN")
-          echo "$response"
+          # Counts only. The body names the women rung and the stuck cases,
+          # and Actions logs are readable by anyone who can read the repo.
+          echo "$response" | python3 -c 'import json, sys; d = json.load(sys.stdin); print({k: (len(v) if isinstance(v, list) else v) for k, v in d.items() if isinstance(v, (list, int, float, bool))})'

@@ -48,8 +48,9 @@ jobs:
           code=$(curl -sS -o /tmp/out -w '%{http_code}' --max-time 120 \
             -X POST https://mabia-api.onrender.com/api/telephony/run-callbacks \
             -H "X-Cron-Token: $CRON_TOKEN" || echo 000)
-          cat /tmp/out || true
-          echo
+          # Counts only: the body carries every caller's phone number, and
+          # Actions logs are readable by anyone who can read the repo.
+          python3 -c 'import json, sys; d = json.load(open("/tmp/out")); print({k: (len(v) if isinstance(v, list) else v) for k, v in d.items() if isinstance(v, (list, int, float, bool))})' 2>/dev/null || echo "(no JSON body)"
           case "$code" in
             2*) exit 0 ;;
             000|502|503|504)

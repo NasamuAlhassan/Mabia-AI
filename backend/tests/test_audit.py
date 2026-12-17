@@ -68,6 +68,31 @@ def _patient(db, name):
     return db.query(Patient).filter(Patient.name == name).one()
 
 
+# ------------------------------------------------------------- DATA-2
+
+
+@pytest.mark.parametrize("event_type, payload", [
+    ("referral_outcome", {"outcome": "care_received"}),
+    ("emergency_raised", {"reasons": ["sign.bleeding"]}),
+    ("red_closed", {"outcome": "care_received"}),
+])
+def test_a_device_cannot_push_what_only_the_server_records(
+        client, db, auth, event_type, payload):
+    """A pushed care_received cleared her danger signs while the emergency it
+    claimed to close was still waiting for a person to confirm it."""
+    from app.models import PatientState
+    amina = _patient(db, "Amina Fuseini")
+    event_id = "audit-server-only-" + event_type
+    r = client.post("/api/sync/push", headers=auth, json={"events": [{
+        "event_id": event_id, "patient_id": amina.id, "event_type": event_type,
+        "payload": payload, "occurred_at": dt.datetime.utcnow().isoformat()}]})
+    assert r.status_code == 200
+    assert r.json()["accepted"] == 0 and len(r.json()["rejected"]) == 1
+    db.expire_all()
+    assert db.get(Event, event_id) is None
+    assert db.get(PatientState, amina.id).risk_level == "red"
+
+
 # ------------------------------------------------- AUTH-2, -3, -4, -9, -10
 
 

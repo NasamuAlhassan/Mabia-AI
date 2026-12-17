@@ -125,12 +125,25 @@ def _expand_visit(db: Session, item, patient_id: str, user: User) -> None:
         child("ifa", ev.IFA, {"adherent": body["ifa_adherent"]})
 
 
+# Facts only the server can establish. A device pushing "referral_outcome:
+# care_received" cleared a woman's danger signs while her emergency still sat
+# unconfirmed; "emergency_raised" marked her RED with no emergency to close.
+SERVER_ONLY = {ev.CALL_ATTEMPTED, ev.CALL_COMPLETED, ev.EMERGENCY_RAISED,
+               ev.EMERGENCY_VALIDATED, ev.REFERRAL_OUTCOME, ev.NURSE_ROUTED,
+               ev.TRANSPORT_REQUESTED, ev.RED_CLOSED, ev.DELIVERED}
+
+
 @router.post("/push")
 def push(body: PushIn, db: Session = Depends(get_db),
          user: User = Depends(current_user)):
     accepted, duplicates, touched, rejected = 0, 0, set(), []
     for item in body.events:
         patient_id = item.patient_id
+
+        if item.event_type in SERVER_ONLY:
+            rejected.append({"event_id": item.event_id,
+                             "reason": "recorded by the server, not a device"})
+            continue
 
         if item.event_type == "enrolment" and not patient_id:
             patient_id = _materialise_enrolment(db, item, user)

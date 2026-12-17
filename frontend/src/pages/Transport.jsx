@@ -40,7 +40,8 @@ export default function Transport() {
   const drivers = roster.data.drivers || []
   const communities = coverage.data?.communities || []
   const uncovered = coverage.data?.uncovered || []
-  const onRun = drivers.filter(d => d.on_run)
+  // A run outside this worker's reach shows as busy on his tile, nothing more.
+  const onRun = drivers.filter(d => d.on_run && d.on_run.in_reach !== false)
   const reload = () => { roster.reload(); coverage.reload() }
 
   return (

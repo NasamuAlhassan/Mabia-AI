@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..models import (CareCircleMember, Dispatch, Driver, Emergency, Patient,
                       User)
-from ..security import current_user, patient_in_reach
+from ..security import can_reach, current_user, patient_in_reach
 from .. import phones, services
 
 router = APIRouter(prefix="/api/drivers", tags=["drivers"])
@@ -60,13 +60,20 @@ def _named_by(db: Session, phone: Optional[str]) -> int:
                       CareCircleMember.phone == phone).count())
 
 
-def _view(db: Session, driver: Driver) -> dict:
+def _view(db: Session, driver: Driver, user: Optional[User] = None) -> dict:
     run = _active_dispatch(db, driver.id)
     on_run = None
     if run is not None:
         emergency = db.get(Emergency, run.emergency_id)
         patient = db.get(Patient, emergency.patient_id) if emergency else None
+    if run is not None and patient is not None and user is not None \
+            and not can_reach(patient, user):
+        # Busy, and nothing more: the roster is shared, but her name, village
+        # and where the vehicle is belong to the workers responsible for her.
+        on_run = {"status": run.status, "in_reach": False}
+    elif run is not None:
         on_run = {
+            "in_reach": True,
             "dispatch_id": run.id,
             "emergency_id": run.emergency_id,
             "status": run.status,
@@ -107,7 +114,7 @@ def list_drivers(community: Optional[str] = None,
         query = query.filter(Driver.community == community)
     if not include_retired:
         query = query.filter(Driver.available.is_(True))
-    drivers = [_view(db, d) for d in query.order_by(Driver.name).all()]
+    drivers = [_view(db, d, user) for d in query.order_by(Driver.name).all()]
     return {
         "drivers": drivers,
         "vehicles": list(VEHICLES),
@@ -211,7 +218,7 @@ def add_driver(body: DriverIn, db: Session = Depends(get_db),
         existing.community = body.community.strip()
         existing.vehicle_type = body.vehicle_type
         db.commit()
-        return _view(db, existing)
+        return _view(db, existing, user)
 
     driver = Driver(name=body.name.strip(), phone=phone,
                     community=body.community.strip(),
@@ -219,7 +226,7 @@ def add_driver(body: DriverIn, db: Session = Depends(get_db),
                     available=body.available, source="roster")
     db.add(driver)
     db.commit()
-    return _view(db, driver)
+    return _view(db, driver, user)
 
 
 class DriverPatch(BaseModel):
@@ -259,7 +266,7 @@ def edit_driver(driver_id: str, body: DriverPatch,
         driver.available = body.available
 
     db.commit()
-    return _view(db, driver)
+    return _view(db, driver, user)
 
 
 @router.get("/for-patient/{patient_id}")
@@ -281,7 +288,7 @@ def queue_for_patient(patient_id: str, db: Session = Depends(get_db),
 
     queue = []
     for position, driver in enumerate(services.rank_drivers(db, patient), 1):
-        view = _view(db, driver)
+        view = _view(db, driver, user)
         if named_phone and driver.phone == named_phone:
             why = "She named him herself"
         elif driver.community == patient.community:

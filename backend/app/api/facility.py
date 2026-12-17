@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..models import Emergency, Facility, Patient, User
-from ..security import current_user, patient_in_reach
+from ..security import current_user, patient_in_reach, reach_clause
 
 router = APIRouter(prefix="/api/facility", tags=["facility"])
 
@@ -18,6 +18,11 @@ def inbound(db: Session = Depends(get_db), user: User = Depends(current_user)):
                                              "transporting", "no_transport"])))
     if user.facility_id:
         query = query.filter(Emergency.facility_id == user.facility_id)
+    else:
+        # With no facility the filter was skipped and every open case in the
+        # country was listed, with her phone number. Her own caseload instead.
+        query = (query.join(Patient, Emergency.patient_id == Patient.id)
+                      .filter(reach_clause(user)))
     rows = []
     for emergency in query.order_by(Emergency.created_at.desc()).all():
         patient = db.get(Patient, emergency.patient_id)

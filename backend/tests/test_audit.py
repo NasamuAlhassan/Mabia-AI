@@ -798,3 +798,54 @@ def test_recording_the_providers_id_keeps_what_an_early_callback_wrote(db, monke
         other.close()
     assert {"said": "greeting"} in transcript, transcript
     assert {"provider_session": "ATVId_1"} in transcript, transcript
+
+
+# --- Re-audit RA-6: the driver roster and the inbound board -------------------
+
+def _live_run(db, name):
+    patient = _patient(db, name)
+    emergency = Emergency(patient_id=patient.id, reason_codes=["bleeding"],
+                          source="visit", facility_id=patient.facility_id,
+                          status="dispatching")
+    db.add(emergency)
+    db.flush()
+    driver = db.query(Driver).filter(Driver.available.is_(True)).first()
+    db.add(Dispatch(emergency_id=emergency.id, driver_id=driver.id, status="offered"))
+    db.commit()
+    return patient, emergency, driver
+
+
+def test_the_driver_roster_does_not_name_a_woman_out_of_reach(client, db, auth, outsider):
+    """/api/patients hid her from an outsider, but the roster showed her name
+    and village beside the driver on her run."""
+    patient, emergency, driver = _live_run(db, "Rahma Osman")
+    try:
+        mine = [d for d in client.get("/api/drivers", headers=auth).json()["drivers"]
+                if d["id"] == driver.id][0]
+        assert mine["on_run"]["patient_name"] == patient.name
+
+        theirs = [d for d in client.get("/api/drivers", headers=outsider).json()["drivers"]
+                  if d["id"] == driver.id][0]
+        assert theirs["on_run"], "he is still shown as busy"
+        assert patient.name not in str(theirs["on_run"]), theirs["on_run"]
+        assert patient.community not in str(theirs["on_run"]), theirs["on_run"]
+    finally:
+        emergency.status = "cancelled"
+        db.commit()
+
+
+def test_the_inbound_board_is_scoped_for_an_account_with_no_facility(client, db):
+    """With no facility the filter was skipped, so every open emergency in
+    the country, with her phone number, was listed."""
+    patient, emergency, _ = _live_run(db, "Zeinab Mahama")
+    emergency.status = "validated"
+    db.add(User(name="No Facility", phone="+233209999702", role="nurse",
+                pin_hash=hash_pin("1234")))
+    db.commit()
+    try:
+        nobody = _login(client, "+233209999702")
+        rows = client.get("/api/facility/inbound", headers=nobody).json()["inbound"]
+        assert all(r["id"] != emergency.id for r in rows), rows
+    finally:
+        emergency.status = "cancelled"
+        db.commit()

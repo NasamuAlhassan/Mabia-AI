@@ -598,3 +598,20 @@ def test_simulator_lists_are_scoped(client, db, auth, outsider):
     texts = [m["body"] for m in
              client.get("/api/simulator/messages", headers=auth).json()["messages"]]
     assert [t for t in texts if "Amina" in t]
+
+
+# --- The scheduler routes: a token for an account that no longer exists ------
+
+@pytest.mark.parametrize("path", ["/api/contacts/run-due", "/api/telephony/run-callbacks"])
+def test_the_scheduler_routes_refuse_a_token_for_an_account_that_does_not_exist(client, path):
+    """Every other route looks the account up; these two accepted any token
+    the server had signed, including one for a deleted worker."""
+    from app.security import create_token
+    ghost = create_token("no-such-user", "cho")
+    r = client.post(path, headers={"Authorization": "Bearer " + ghost})
+    assert r.status_code == 401, r.text
+
+
+def test_the_scheduler_routes_still_accept_a_signed_in_worker(client, auth):
+    r = client.post("/api/telephony/run-callbacks", headers=auth)
+    assert r.status_code == 200, r.text

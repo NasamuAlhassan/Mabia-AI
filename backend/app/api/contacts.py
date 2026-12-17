@@ -6,6 +6,7 @@ a scheduler that quietly does nothing — which is worse than not having one,
 because it looks like it works.
 """
 import datetime as dt
+import hmac
 import os
 from typing import Optional
 
@@ -24,12 +25,14 @@ router = APIRouter(prefix="/api/contacts", tags=["contacts"])
 def _authorise(cron_token: Optional[str], authorization: str, db: Session) -> str:
     """Either a signed-in worker, or the cron's shared secret."""
     expected = os.getenv("CRON_TOKEN", "")
-    if expected and cron_token == expected:
+    if expected and hmac.compare_digest((cron_token or "").encode(), expected.encode()):
         return "cron"
     if authorization.lower().startswith("bearer "):
         from ..security import decode_token
         claims = decode_token(authorization.split(" ", 1)[1].strip())
-        if claims:
+        # A signature proves the server issued the token, not that the account
+        # still exists: look it up, as current_user does for every other route.
+        if claims and db.get(User, claims["sub"]):
             return claims["sub"]
     raise HTTPException(401, "Signed-in worker or cron token required.")
 

@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from .. import events as ev
 from ..data.foods import REGION_ZONES, UNKNOWN_REGION
 from ..db import get_db
-from ..models import Event, Patient, PatientState, User
+from ..models import Event, Patient, User
 from ..security import can_reach, current_user, reach_clause
 from .. import phones
 
@@ -125,6 +125,26 @@ def _malformed(payload: dict) -> List[str]:
     return bad
 
 
+def _red_codes(db: Session, patient_id: str) -> set:
+    """Her RED reasons as the log stands now (AMBER ones left out)."""
+    from ..engines.risk import RED, classify
+    verdict = classify(ev.fold(db, patient_id), db.get(Patient, patient_id))
+    return {r.code for r in verdict.reasons if r.severity == RED}
+
+
+def _affirmed_red(event_type: str, payload: dict) -> set:
+    """RED reasons this event itself reports: a danger sign said yes to, or a
+    child's arm measured. Whether they still stand is for the fold to say."""
+    from ..engines.risk import RED_SIGNS
+    codes = {"sign." + s for s in payload.get("signs") or [] if s in RED_SIGNS}
+    child = (payload.get("muac_child") if event_type == "visit_recorded"
+             else payload.get("value_cm") if payload.get("subject") == "child"
+             else None)
+    if child is not None:
+        codes.add("muac.child_severe")
+    return codes
+
+
 def _expand_visit(db: Session, item, patient_id: str, user: User) -> None:
     body = item.payload or {}
     when = item.occurred_at
@@ -165,7 +185,7 @@ SERVER_ONLY = {ev.CALL_ATTEMPTED, ev.CALL_COMPLETED, ev.EMERGENCY_RAISED,
 def push(body: PushIn, db: Session = Depends(get_db),
          user: User = Depends(current_user)):
     accepted, duplicates, touched, rejected = 0, 0, set(), []
-    reasons_before = {}
+    red_before, affirmed = {}, {}
     for item in body.events:
         patient_id = item.patient_id
 
@@ -208,11 +228,8 @@ def push(body: PushIn, db: Session = Depends(get_db),
         # the same events the online path writes is what stops the arm
         # measurement, the iron answer and the note from being silently dropped
         # while the CHO is told her visit was saved.
-        if patient_id and patient_id not in reasons_before:
-            known = db.get(PatientState, patient_id)
-            reasons_before[patient_id] = (set(known.reason_codes or [])
-                                          if known and known.risk_level == "red"
-                                          else set())
+        if patient_id and patient_id not in red_before:
+            red_before[patient_id] = _red_codes(db, patient_id)
 
         if item.event_type == "visit_recorded" and patient_id:
             _expand_visit(db, item, patient_id, user)
@@ -227,6 +244,9 @@ def push(body: PushIn, db: Session = Depends(get_db),
             duplicates += 1
         else:
             accepted += 1
+            if patient_id:
+                affirmed.setdefault(patient_id, set()).update(
+                    _affirmed_red(item.event_type, payload))
         if patient_id:
             touched.add(patient_id)
 
@@ -238,17 +258,19 @@ def push(body: PushIn, db: Session = Depends(get_db),
     # sync exists for -- turned her RED with nothing to confirm, no SMS to her
     # health worker and no driver, until some later contact re-raised it.
     #
-    # Only for a reason she did not already have. Any push touching a red
-    # patient with no open case raised again -- a note, or a batch retried
-    # after its reply was lost, reopened a false alarm a worker had cancelled
-    # and texted her worker again.
+    # Only for something this push reports: a RED reason she did not have
+    # before, or a RED sign reported again in a new event (a bleed after a
+    # cancelled or refused case is a new emergency). Not for a note, an AMBER
+    # finding, or a batch retried after its reply was lost -- each of those
+    # reopened a false alarm a worker had cancelled and texted her worker.
     from .. import services
     for patient_id in touched:
         state = ev.refresh_state(db, patient_id)
-        new_reasons = (set(state.reason_codes or [])
-                       - reasons_before.get(patient_id, set())) if state else set()
-        if (state is not None and state.risk_level == "red" and not state.red_open
-                and new_reasons):
+        if state is None or state.risk_level != "red" or state.red_open:
+            continue
+        red_now = _red_codes(db, patient_id)
+        if (red_now - red_before.get(patient_id, set())
+                or red_now & affirmed.get(patient_id, set())):
             services.raise_emergency(db, db.get(Patient, patient_id),
                                      state.reason_codes or [], source="visit")
     db.commit()

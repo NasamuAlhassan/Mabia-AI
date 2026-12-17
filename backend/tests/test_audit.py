@@ -911,3 +911,38 @@ def test_a_preview_does_not_hold_the_database_while_it_waits(client, db, auth, m
                     params={"text": "hello", "language": "twi"})
     assert r.status_code == 200, r.text
     assert held == [False], held
+
+
+# --- Round 2 R2-1 / R2-2: what reopens a case from sync ---------------------
+
+def test_a_sign_reported_again_offline_after_a_cancel_opens_a_case_but_an_amber_finding_does_not(
+        client, db, auth):
+    """Comparing her reason list hid a bleed re-reported offline after a
+    cancelled case (the sign was already on the list), and let an AMBER
+    finding such as a thin arm reopen it with the old RED reasons."""
+    edd = (dt.date.today() + dt.timedelta(weeks=20)).isoformat()
+    her = client.post("/api/patients", headers=auth, json={
+        "name": "Reported Twice", "phone": "0241234593", "community": "Kpale",
+        "region": "Northern", "edd": edd, "consent": True}).json()["id"]
+    start = dt.datetime.utcnow() - dt.timedelta(hours=3)
+
+    def push(event_id, payload, hours):
+        r = client.post("/api/sync/push", headers=auth, json={"events": [{
+            "event_id": event_id, "patient_id": her, "event_type": "visit_recorded",
+            "payload": payload,
+            "occurred_at": (start + dt.timedelta(hours=hours)).isoformat()}]})
+        assert r.status_code == 200, r.text
+
+    def cases():
+        db.expire_all()
+        return db.query(Emergency).filter(Emergency.patient_id == her).all()
+
+    push("r2-first", {"signs": ["bleeding"]}, 0)
+    assert client.post(f"/api/emergencies/{cases()[0].id}/cancel", headers=auth,
+                       json={"reason": "mis-pressed"}).status_code == 200
+
+    push("r2-thin-arm", {"muac_mother": 21.0}, 1)          # AMBER only
+    assert len(cases()) == 1, [c.status for c in cases()]
+
+    push("r2-again", {"signs": ["bleeding"]}, 2)           # a new report of the sign
+    assert len(cases()) == 2, [c.status for c in cases()]

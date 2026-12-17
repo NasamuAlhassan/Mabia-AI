@@ -281,6 +281,34 @@ def test_one_call_counts_as_one_attempt(client, db, auth):
     assert contact.status == "pending"
 
 
+# ------------------------------------------------------- TEL-8, EMG-10
+
+
+def test_the_call_session_is_visible_before_the_phone_rings(db, monkeypatch):
+    """The callback is another request on another connection; a row that is
+    only flushed cannot be found by it, so she heard 'could not be matched'."""
+    from app.models import CallSession
+    from app.telephony import service as tel
+    from app.telephony.simulator import SimulatorProvider
+
+    seen = {}
+    original = SimulatorProvider.place_call
+
+    def place_call(self, to, session_hint=None):
+        other = SessionLocal()
+        try:
+            seen["row"] = other.get(CallSession, session_hint) is not None
+        finally:
+            other.close()
+        return original(self, to, session_hint)
+
+    monkeypatch.setattr(SimulatorProvider, "place_call", place_call)
+    memuna = _patient(db, "Memuna Iddris")
+    tel.start_call(db, phone=memuna.phone, patient_id=memuna.id)
+    db.commit()
+    assert seen["row"] is True
+
+
 # ------------------------------------------------------------- EMG-8
 
 

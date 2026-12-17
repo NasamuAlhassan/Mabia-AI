@@ -90,7 +90,12 @@ def start_call(db: Session, *, phone: str, patient_id: Optional[str] = None,
         state="greet", answers={}, transcript=[],
         ringing=(provider.name == "simulator"))
     db.add(session)
-    db.flush()
+    # Committed, not just flushed. The provider's first callback is a separate
+    # request on another connection, and a flushed row is invisible to it until
+    # the whole batch commits -- up to 25 placements later -- so a woman who
+    # answered quickly heard "this call could not be matched". On SQLite the
+    # open write transaction also blocked every other webhook meanwhile.
+    db.commit()
 
     result = provider.place_call(phone, session_hint=session_id)
     if not result.ok:

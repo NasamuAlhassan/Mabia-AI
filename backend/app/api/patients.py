@@ -3,7 +3,7 @@ import datetime as dt
 from typing import Literal, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, ValidationInfo, field_validator
 from sqlalchemy.orm import Session
 
 from .. import events as ev
@@ -65,10 +65,15 @@ class EnrolIn(BaseModel):
 
     @field_validator("phone", "secondary_phone")
     @classmethod
-    def _plausible_number(cls, value):
+    def _plausible_number(cls, value, info: ValidationInfo):
         if value is None:
             return value
         cleaned = value.replace(" ", "").replace("-", "")
+        # The form sends the optional second number as "" when it is left
+        # blank, and "".isdigit() is False -- so every online enrolment
+        # without a second phone was refused with a 422. Blank means none.
+        if cleaned == "" and info.field_name == "secondary_phone":
+            return None
         if not cleaned.lstrip("+").isdigit():
             raise ValueError("A phone number should be digits, like +233240000000.")
         return cleaned

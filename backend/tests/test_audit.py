@@ -189,6 +189,28 @@ def test_ussd_lists_only_the_workers_own_caseload(client, db):
     assert screen("+233200000001", "1*-1") == "END Not a valid choice."
 
 
+# ------------------------------------------------------------- DATA-6
+
+
+def test_online_enrolment_accepts_the_forms_blank_second_phone(client, db, auth):
+    """The form sends secondary_phone: "" when the field is left empty, and
+    every such online enrolment was refused with a 422."""
+    edd = (dt.date.today() + dt.timedelta(weeks=20)).isoformat()
+    body = {"name": "Blank Second Phone", "phone": "0241234570",
+            "secondary_phone": "", "community": "Kpale", "region": "Northern",
+            "edd": edd, "consent": True}
+    r = client.post("/api/patients", headers=auth, json=body)
+    assert r.status_code == 200, r.text
+    assert r.json()["secondary_phone"] is None
+
+    # The main number is still required and still checked.
+    r = client.post("/api/patients", headers=auth, json={**body, "phone": "", "name": "X"})
+    assert r.status_code == 422
+    r = client.post("/api/patients", headers=auth,
+                    json={**body, "phone": "0241234571", "secondary_phone": "abc"})
+    assert r.status_code == 422
+
+
 # ------------------------------------------------------------- DATA-1
 
 

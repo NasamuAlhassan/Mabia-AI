@@ -16,10 +16,13 @@ if [ ! -d backend/.venv ]; then
 fi
 bin="$(cd "$(bin_of)" && pwd)"
 
-# Without a signing key the API makes a random one per process, so every
-# --reload would sign everyone out. One key for this session, kept in memory
-# only, unless the environment or backend/.env already sets one.
-if [ -z "${JWT_SECRET:-}" ] && ! grep -Eq '^[[:space:]]*JWT_SECRET[[:space:]]*=[[:space:]]*[^[:space:]]' backend/.env 2>/dev/null; then
+# Without a usable signing key the API makes a random one per process, so
+# every --reload would sign everyone out. One key for this session, kept in
+# memory only, unless the environment or backend/.env already sets a usable
+# one. The app treats blank and the value .env.example once shipped as unset.
+usable() { v="$(printf '%s' "$1" | tr -d "\"' \t\r")"; [ -n "$v" ] && [ "$v" != "dev-secret-change-me" ]; }
+from_file="$( { sed -n 's/^[[:space:]]*JWT_SECRET[[:space:]]*=//p' backend/.env 2>/dev/null || true; } | tail -n 1)"
+if ! usable "${JWT_SECRET:-}" && ! { [ -z "${JWT_SECRET+x}" ] && usable "$from_file"; }; then
   JWT_SECRET="$("$bin/python" -c 'import secrets; print(secrets.token_urlsafe(32))')"
   export JWT_SECRET
 fi

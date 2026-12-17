@@ -114,6 +114,31 @@ def test_a_danger_sign_synced_from_offline_opens_an_emergency(client, db, auth):
     assert db.query(Message).filter(Message.kind == "red_alert").count() == messages + 1
 
 
+# ------------------------------------------------------------- DATA-5
+
+
+def test_a_future_dated_denial_cannot_mask_a_report_made_today(client, db, auth):
+    """A handset set months ahead recorded 'no bleeding' in the future, and
+    every real report before that date -- her own calls included -- lost to
+    it under 'latest mention wins'."""
+    from app.models import PatientState
+    zeinab = _patient(db, "Zeinab Mahama")
+    ahead = (dt.datetime.utcnow() + dt.timedelta(days=90)).isoformat()
+    r = client.post("/api/sync/push", headers=auth, json={"events": [{
+        "event_id": "audit-future-denial", "patient_id": zeinab.id,
+        "event_type": "danger_signs_reported",
+        "payload": {"signs": [], "denied": ["bleeding"]}, "occurred_at": ahead}]})
+    assert r.json()["accepted"] == 1
+
+    r = client.post("/api/patients/{}/observations".format(zeinab.id),
+                    headers=auth, json={"signs": ["bleeding"]})
+    assert r.status_code == 200
+    db.expire_all()
+    assert db.get(PatientState, zeinab.id).risk_level == "red"
+    assert db.get(Event, "audit-future-denial").occurred_at <= (
+        dt.datetime.utcnow() + dt.timedelta(minutes=1))
+
+
 # ------------------------------------------------------------- DATA-3
 
 

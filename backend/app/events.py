@@ -106,6 +106,8 @@ def append(
         return existing  # idempotent: a retry is a no-op, not a duplicate
 
     now = dt.datetime.utcnow()
+    occurred_at = _not_after(occurred_at, now)
+    recorded_at = _not_after(recorded_at, now)
     event = Event(
         event_id=event_id,
         patient_id=patient_id,
@@ -121,6 +123,26 @@ def append(
     db.add(event)
     db.flush()
     return event
+
+
+# How far ahead of the server a device clock may be before its time is not
+# believed. Small drift is normal; a handset set to next month is not.
+FUTURE_TOLERANCE = dt.timedelta(minutes=10)
+
+
+def _not_after(when: Optional[dt.datetime], now: dt.datetime) -> Optional[dt.datetime]:
+    """A device time, as naive UTC, never later than the server's clock.
+
+    "Latest mention wins" decides whether a danger sign is active, so one
+    "no" dated months ahead -- a handset with a wrong date -- outranked every
+    real report until that date, her own phone calls included, with nothing
+    anywhere saying so.
+    """
+    if when is None:
+        return None
+    if when.tzinfo is not None:
+        when = when.astimezone(dt.timezone.utc).replace(tzinfo=None)
+    return now if when > now + FUTURE_TOLERANCE else when
 
 
 def load(db: Session, patient_id: str) -> List[Event]:

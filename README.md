@@ -56,7 +56,7 @@ That is the whole setup. No Docker, no Postgres, no telephony account — SQLite
 - **Sign in** → `+233200000001` / PIN `1234` (development only; the sign-in screen shows these in dev mode and never in production)
 
 ```bash
-./scripts/test.sh    # 363 backend, 12 frontend
+./scripts/test.sh    # 385 backend, 12 frontend
 ```
 
 ## Make it call a real phone
@@ -237,7 +237,7 @@ backend/
     telephony/africastalking.py  |  telephony/simulator.py
     services.py        emergencies, dispatch, nurse cascade, no dead ends
     api/               routes, incl. the voice and USSD webhooks
-  tests/               363 tests
+  tests/               385 tests
   audio/<language>/    recorded prompts, served publicly
 frontend/src/pages/    Setup, Worklist, Patient, Enrol, Calls, Nutrition, …
 scripts/               dev.sh, test.sh

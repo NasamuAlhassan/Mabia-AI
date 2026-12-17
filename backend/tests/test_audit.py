@@ -230,6 +230,73 @@ def test_two_confirms_of_one_emergency_alert_the_family_once(db):
         second.close()
 
 
+# ------------------------------------------- EMG-1, -2, -3, TEL-4, TEL-5
+
+
+def _hotline_call(client, auth, number):
+    """She flashes the hotline and is rung back. Returns the session id."""
+    r = client.post("/api/telephony/voice", data={
+        "sessionId": "audit-flash-" + number, "isActive": "1",
+        "direction": "inbound", "callerNumber": number})
+    assert "<Reject/>" in r.text
+    placed = client.post("/api/telephony/run-callbacks", headers=auth).json()["placed"]
+    return [p for p in placed if p["phone"] == number][0]["session_id"]
+
+
+def _press(client, session_id, number, digit=None, active="1"):
+    data = {"sessionId": session_id, "isActive": active, "direction": "outbound",
+            "destinationNumber": number}
+    if digit is not None:
+        data["dtmfDigits"] = digit
+    return client.post("/api/telephony/voice", data=data).text
+
+
+def _texts(db, since):
+    db.expire_all()
+    return [m.body for m in db.query(Message).order_by(Message.created_at).all()][since:]
+
+
+def test_an_unknown_hotline_caller_reporting_bleeding_reaches_a_person(client, db, auth):
+    """She heard 'your health worker is being told now' and nothing was sent."""
+    number = "+233249990001"
+    sid = _hotline_call(client, auth, number)
+    start = db.query(Message).count()
+    _press(client, sid, number)
+    _press(client, sid, number, "1")
+    _press(client, sid, number, "1")          # yes, bleeding
+    _press(client, sid, number, active="0")    # and the call drops
+    sent = _texts(db, start)
+    assert [t for t in sent if number in t and "bleeding" in t.lower()], sent
+
+
+def test_a_hotline_call_put_through_to_a_nurse_does_not_end_silently(client, db, auth):
+    """After the <Dial> to nurse one no keypress comes, so nurse two, the
+    facility and the fallback were never reached and nobody was told."""
+    rahma = _patient(db, "Rahma Osman")
+    sid = _hotline_call(client, auth, rahma.phone)
+    start = db.query(Message).count()
+    _press(client, sid, rahma.phone)
+    assert "<Dial" in _press(client, sid, rahma.phone, "9")
+    _press(client, sid, rahma.phone, active="0")
+    sent = _texts(db, start)
+    assert [t for t in sent if "Rahma Osman" in t and "nurse" in t], sent
+
+
+def test_a_repeat_report_on_an_open_case_is_still_passed_on(client, db, auth):
+    """Amina's case is open; ringing again about bleeding alerted nobody."""
+    amina = _patient(db, "Amina Fuseini")
+    assert db.query(Emergency).filter(Emergency.patient_id == amina.id,
+                                      Emergency.status == "pending_validation").count()
+    sid = _hotline_call(client, auth, amina.phone)
+    start = db.query(Message).count()
+    _press(client, sid, amina.phone)
+    _press(client, sid, amina.phone, "1")
+    _press(client, sid, amina.phone, "1")
+    _press(client, sid, amina.phone, active="0")
+    sent = _texts(db, start)
+    assert [t for t in sent if "Amina Fuseini" in t and "hotline" in t], sent
+
+
 # ------------------------------------------------------------- DATA-6
 
 

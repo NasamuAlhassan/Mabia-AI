@@ -138,6 +138,11 @@ async def voice(request: Request, db: Session = Depends(get_db)):
                 _driver_no_answer(db, session)
             else:
                 _after_call(db, session)
+                # Put through to a nurse and then over: the rest of the
+                # cascade needed another keypress that never comes after a
+                # <Dial>, so this ended with nobody told.
+                if session.purpose == "hotline" and (session.nurse_attempt or 0) > 0:
+                    services.hotline_ended_after_routing(db, session)
         db.commit()
         return Response(status_code=200)
 
@@ -349,6 +354,7 @@ def _after_call(db: Session, session: CallSession, keep_open: bool = False) -> N
         _settle_contact(db, session)
         return
 
+    alerts_before = _alerts_about(db, session)
     level, reasons = ivr.finalise(db, session)
     if session.contact_id:
         from ..models import Contact
@@ -368,6 +374,26 @@ def _after_call(db: Session, session: CallSession, keep_open: bool = False) -> N
         patient = db.get(Patient, session.patient_id)
         if patient:
             services.raise_emergency(db, patient, reasons, source=session.purpose)
+
+    # She was told on the hotline that her health worker is being told. If
+    # nothing above actually sent -- no record, an AMBER sign, or the same
+    # sign on a case already open -- say it now. A call routed to a nurse is
+    # reported when it ends instead, so it is not texted twice.
+    signs = services.affirmed_signs(session)
+    if (session.purpose == "hotline" and signs and not keep_open
+            and not (session.nurse_attempt or 0)
+            and _alerts_about(db, session) == alerts_before):
+        services.hotline_signs_reported(db, session, signs)
+
+
+def _alerts_about(db: Session, session: CallSession) -> int:
+    """How many alerts about this caller's record exist so far."""
+    if not session.patient_id:
+        return 0
+    from ..models import Message
+    return (db.query(Message)
+              .filter(Message.patient_id == session.patient_id,
+                      Message.kind.in_(["red_alert", "alert"])).count())
 
 
 # ------------------------------------------------------------------ USSD

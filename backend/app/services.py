@@ -606,6 +606,61 @@ def terminal_fallback(db: Session, session: CallSession) -> str:
     return prompts.line("nurse_unavailable")
 
 
+def hotline_ended_after_routing(db: Session, session: CallSession) -> bool:
+    """A hotline call that was put through to a nurse has ended.
+
+    The next nurse, the facility line and terminal_fallback were reached only
+    by another keypress, and none comes after a <Dial>: if nurse one did not
+    pick up, the call simply ended, logged as "unreachable", with nobody told.
+    Whether the nurse answered is not something this service can see, so it
+    errs towards a person checking.
+    """
+    patient = db.get(Patient, session.patient_id) if session.patient_id else None
+    signs = affirmed_signs(session)
+    said = (" She reported: {}.".format(
+        labels_for(["sign." + s for s in signs]) or ", ".join(signs))
+        if signs else "")
+    if patient:
+        return _alert_cho(db, patient,
+                          "{} rang the hotline and was put through to a nurse.{} "
+                          "The call has ended; check she was reached: {}".format(
+                              patient.name, said, patient.phone))
+    return _alert_any_cho(db, "A hotline caller was put through to a nurse.{} The "
+                              "call has ended; check they were reached. "
+                              "Number: {}".format(said, session.phone))
+
+
+def affirmed_signs(session: CallSession) -> List[str]:
+    """The danger signs she said yes to in this call."""
+    danger = (session.answers or {}).get("danger") or {}
+    return [sign for sign, answer in danger.items() if answer is True]
+
+
+def hotline_signs_reported(db: Session, session: CallSession,
+                           signs: List[str]) -> bool:
+    """Danger signs reported on the hotline that no other alert carried.
+
+    The caller is told her health worker is being told. That was true only
+    when the call raised a NEW emergency: a caller with no record, an
+    AMBER-only sign, or a sign repeated while her case was open reached nobody.
+    """
+    named = labels_for(["sign." + s for s in signs]) or ", ".join(signs)
+    patient = db.get(Patient, session.patient_id) if session.patient_id else None
+    if patient:
+        open_case = (db.query(Emergency)
+                       .filter(Emergency.patient_id == patient.id,
+                               Emergency.status.in_(OPEN_STATES)).first())
+        return _alert_cho(db, patient,
+                          "{} rang the hotline and reported: {}.{} Call her: {}"
+                          .format(patient.name, named,
+                                  " Her case is still {}.".format(
+                                      open_case.status.replace("_", " "))
+                                  if open_case else "", patient.phone))
+    return _alert_any_cho(db, "A caller with no record rang the hotline and "
+                              "reported: {}. Call back: {}".format(
+                                  named, session.phone))
+
+
 def _alert_cho(db: Session, patient: Patient, body: str) -> bool:
     """Tell the worker responsible for her. Returns whether it actually sent."""
     cho = db.get(User, patient.assigned_cho_id) if patient.assigned_cho_id else None

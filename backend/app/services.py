@@ -786,6 +786,11 @@ def run_due_contacts(db: Session, limit: int = 25) -> dict:
     from .telephony import service as tel_service
 
     placed, failed, skipped = [], [], []
+    # One call per woman per run. Every overdue contact was its own call, so
+    # a woman enrolled late was rung six times at once, and the end of one of
+    # those calls closed another on the same handset, so her answers landed in
+    # the wrong call. Her other due contacts wait for a later run.
+    rung = set()
     for contact in due_contacts(db)[:limit]:
         patient = db.get(Patient, contact.patient_id)
         # Never called and unreachable are different facts, and both were
@@ -813,6 +818,9 @@ def run_due_contacts(db: Session, limit: int = 25) -> dict:
             skipped.append(contact.id)
             continue
 
+        if patient.id in rung:
+            continue
+        rung.add(patient.id)
         contact.attempts = (contact.attempts or 0) + 1
         session, result = tel_service.outreach_call(db, patient, contact)
         if result.ok:

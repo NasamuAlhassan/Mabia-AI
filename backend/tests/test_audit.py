@@ -230,6 +230,24 @@ def test_two_confirms_of_one_emergency_alert_the_family_once(db):
         second.close()
 
 
+# ------------------------------------------------------ TEL-6, EMG-9
+
+
+def test_one_scheduler_run_rings_each_woman_at_most_once(client, db, auth):
+    """Every overdue contact was its own call: six at once to one woman."""
+    from app.models import CallSession
+    before = {s.id for s in db.query(CallSession).all()}
+    placed = client.post("/api/contacts/run-due", headers=auth).json()["placed"]
+    assert placed
+    db.expire_all()
+    new = [s for s in db.query(CallSession).all()
+           if s.id not in before and s.purpose == "outreach"]
+    per_woman = {}
+    for s in new:
+        per_woman[s.patient_id] = per_woman.get(s.patient_id, 0) + 1
+    assert max(per_woman.values()) == 1, per_woman
+
+
 # ------------------------------------------- EMG-1, -2, -3, TEL-4, TEL-5
 
 

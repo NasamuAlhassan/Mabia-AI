@@ -672,3 +672,34 @@ def test_the_batch_limit_counts_women_not_contacts(db):
     rung = {p["patient"] for p in services.run_due_contacts(db, limit=2)["placed"]}
     db.commit()
     assert {"Amina Fuseini", "Zeinab Mahama"} <= rung, rung
+
+
+# --- Re-audit RA-4: one report, one alert ------------------------------------
+
+def test_an_unassigned_womans_hotline_report_sends_one_alert(client, db, auth):
+    """The fallback RED alert was stored without her id, so the end-of-call
+    check did not see it and sent a second alert about the same report."""
+    from app.models import Patient
+    from app.telephony import service as tel
+    edd = (dt.date.today() + dt.timedelta(weeks=20)).isoformat()
+    r = client.post("/api/patients", headers=auth, json={
+        "name": "Unassigned Caller", "phone": "0241234590", "community": "Kpale",
+        "region": "Northern", "edd": edd, "consent": True})
+    assert r.status_code == 200, r.text
+    her = db.get(Patient, r.json()["id"])
+    her.assigned_cho_id = None
+    her.facility_id = None
+    db.commit()
+    session, _ = tel.start_call(db, phone=her.phone, patient_id=her.id,
+                                purpose="hotline", language="english")
+    db.commit()
+    since = len(_texts(db, 0))
+    _press(client, session.id, her.phone)
+    _press(client, session.id, her.phone, "1")         # into the danger questions
+    xml = _press(client, session.id, her.phone, "1")   # yes to the first sign
+    for _ in range(12):
+        if "GetDigits" not in xml:
+            break
+        xml = _press(client, session.id, her.phone, "2")
+    new = [t for t in _texts(db, since) if "Unassigned Caller" in t]
+    assert len(new) == 1, new

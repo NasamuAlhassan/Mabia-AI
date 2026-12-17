@@ -70,7 +70,7 @@ def raise_emergency(db: Session, patient: Patient, reason_codes: List[str],
             cho = (db.get(User, patient.assigned_cho_id)
                    if patient.assigned_cho_id else None)
             if cho is None:
-                _alert_any_cho(db, body)
+                _alert_any_cho(db, body, patient_id=patient.id)
                 open_already.alert_failed = True
                 open_already.alert_error = (
                     "No health worker is assigned to this patient.")
@@ -103,7 +103,7 @@ def raise_emergency(db: Session, patient: Patient, reason_codes: List[str],
         # -- had no else at all, so a danger sign for an unassigned household
         # reached nobody and the emergency sat waiting for a confirmation
         # nobody had been asked for.
-        _alert_any_cho(db, body)
+        _alert_any_cho(db, body, patient_id=patient.id)
         emergency.alert_failed = True
         emergency.alert_error = "No health worker is assigned to this patient."
     if cho:
@@ -668,21 +668,23 @@ def _alert_cho(db: Session, patient: Patient, body: str) -> bool:
         message = tel.send_sms(db, cho.phone, "Mabia: " + body, kind="alert",
                                patient_id=patient.id)
         return not _failed(message)
-    return _alert_any_cho(db, body)
+    return _alert_any_cho(db, body, patient_id=patient.id)
 
 
-def _alert_any_cho(db: Session, body: str) -> bool:
+def _alert_any_cho(db: Session, body: str,
+                   patient_id: Optional[str] = None) -> bool:
     """Anyone on duty, when nobody is assigned. Returns whether it sent.
 
     The last link in every fallback chain. If a deployment has no worker at
     all this does nothing and says so, rather than returning as though someone
-    had been told.
+    had been told. An alert about a known patient carries her id, like any
+    other alert about her, so a later check can see she has been reported.
     """
     cho = db.query(User).filter(User.role == "cho").first()
     if cho is None:
         return False
     return not _failed(tel.send_sms(db, cho.phone, "Mabia: " + body,
-                                    kind="alert"))
+                                    kind="alert", patient_id=patient_id))
 
 
 # --------------------------------------------------------------- scheduling

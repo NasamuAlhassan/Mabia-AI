@@ -674,6 +674,25 @@ def test_the_batch_limit_counts_women_not_contacts(db):
     assert {"Amina Fuseini", "Zeinab Mahama"} <= rung, rung
 
 
+# --- Re-audit RA-3: a check-in call put through to a nurse --------------------
+
+def test_a_check_in_call_put_through_to_a_nurse_does_not_end_silently(client, db):
+    """The greeting offers 9 for a nurse. The hang-up alert covered only the
+    hotline, so a check-in call routed to a nurse who did not answer ended
+    with nobody told."""
+    from app.telephony import service as tel
+    hawa = _patient(db, "Hawa Sulemana")
+    session, _ = tel.start_call(db, phone=hawa.phone, patient_id=hawa.id,
+                                purpose="outreach", language="english")
+    db.commit()
+    since = len(_texts(db, 0))
+    _press(client, session.id, hawa.phone)
+    assert "<Dial" in _press(client, session.id, hawa.phone, "9")
+    _press(client, session.id, hawa.phone, active="0")
+    new = _texts(db, since)
+    assert any("check she was reached" in t for t in new), new
+
+
 # --- Re-audit RA-4: one report, one alert ------------------------------------
 
 def test_an_unassigned_womans_hotline_report_sends_one_alert(client, db, auth):

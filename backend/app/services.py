@@ -606,8 +606,9 @@ def terminal_fallback(db: Session, session: CallSession) -> str:
     return prompts.line("nurse_unavailable")
 
 
-def hotline_ended_after_routing(db: Session, session: CallSession) -> bool:
-    """A hotline call that was put through to a nurse has ended.
+def call_ended_after_routing(db: Session, session: CallSession) -> bool:
+    """A call that was put through to a nurse has ended: the hotline, or a
+    check-in call where she pressed 9.
 
     The next nurse, the facility line and terminal_fallback were reached only
     by another keypress, and none comes after a <Dial>: if nurse one did not
@@ -620,11 +621,13 @@ def hotline_ended_after_routing(db: Session, session: CallSession) -> bool:
     said = (" She reported: {}.".format(
         labels_for(["sign." + s for s in signs]) or ", ".join(signs))
         if signs else "")
+    how = ("rang the hotline" if session.purpose == "hotline"
+           else "asked for a nurse on her check-in call")
     if patient:
         return _alert_cho(db, patient,
-                          "{} rang the hotline and was put through to a nurse.{} "
+                          "{} {} and was put through to a nurse.{} "
                           "The call has ended; check she was reached: {}".format(
-                              patient.name, said, patient.phone))
+                              patient.name, how, said, patient.phone))
     return _alert_any_cho(db, "A hotline caller was put through to a nurse.{} The "
                               "call has ended; check they were reached. "
                               "Number: {}".format(said, session.phone))

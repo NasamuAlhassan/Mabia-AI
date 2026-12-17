@@ -154,9 +154,11 @@ def _expand_visit(db: Session, item, patient_id: str, user: User) -> None:
 # Facts only the server can establish. A device pushing "referral_outcome:
 # care_received" cleared a woman's danger signs while her emergency still sat
 # unconfirmed; "emergency_raised" marked her RED with no emergency to close.
+# A delivery is not on this list: it is something a worker reports, and sync
+# is the only way to record one.
 SERVER_ONLY = {ev.CALL_ATTEMPTED, ev.CALL_COMPLETED, ev.EMERGENCY_RAISED,
                ev.EMERGENCY_VALIDATED, ev.REFERRAL_OUTCOME, ev.NURSE_ROUTED,
-               ev.TRANSPORT_REQUESTED, ev.RED_CLOSED, ev.DELIVERED}
+               ev.TRANSPORT_REQUESTED, ev.RED_CLOSED}
 
 
 @router.post("/push")

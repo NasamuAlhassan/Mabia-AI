@@ -875,3 +875,16 @@ def test_a_malformed_diet_recall_is_refused_without_losing_the_batch(client, db,
     assert db.get(Event, "ra7-good-" + tag) is not None
     assert client.get(f"/api/patients/{hawa.id}", headers=auth).status_code == 200
 
+
+def test_a_worker_can_still_record_a_delivery(client, db, auth):
+    """No screen records one, and sync was the only way in; refusing it as a
+    server-only fact left no way to record a birth at all."""
+    from app.models import PatientState
+    edd = (dt.date.today() + dt.timedelta(weeks=1)).isoformat()
+    her = client.post("/api/patients", headers=auth, json={
+        "name": "Delivered Today", "phone": "0241234592", "community": "Kpale",
+        "region": "Northern", "edd": edd, "consent": True}).json()["id"]
+    r = client.post("/api/sync/push", headers=auth, json={"events": [{
+        "event_id": "ra7-delivered", "patient_id": her, "event_type": "delivered",
+        "payload": {}, "occurred_at": dt.datetime.utcnow().isoformat()}]})
+    assert r.json()["accepted"] == 1, r.json()

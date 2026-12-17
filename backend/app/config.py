@@ -22,7 +22,7 @@ def _load_dotenv() -> None:
     env_file = Path(__file__).resolve().parents[1] / ".env"
     if not env_file.exists():
         return
-    for raw in env_file.read_text().splitlines():
+    for raw in env_file.read_text(encoding="utf-8-sig").splitlines():
         line = raw.strip()
         if not line or line.startswith("#") or "=" not in line:
             continue

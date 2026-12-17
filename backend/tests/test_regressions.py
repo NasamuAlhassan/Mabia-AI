@@ -3896,7 +3896,7 @@ def test_every_catalogue_category_is_reachable_in_the_workbench(db):
 
     produced = {row["category"] for row in catalogue.catalogue()}
     source = (pathlib.Path(__file__).resolve().parents[2]
-              / "frontend" / "src" / "pages" / "Voice.jsx").read_text()
+              / "frontend" / "src" / "pages" / "Voice.jsx").read_text(encoding="utf-8")
     offered = set(re.findall(r"key: '([a-z_]*)'", source))
     missing = produced - offered
     assert not missing, \

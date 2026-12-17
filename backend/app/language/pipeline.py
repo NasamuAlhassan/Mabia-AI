@@ -137,7 +137,7 @@ def load_cached(db: Session, language: str) -> int:
     if not CACHE_FILE.exists():
         return 0
     try:
-        cached = json.loads(CACHE_FILE.read_text()).get(language, {})
+        cached = json.loads(CACHE_FILE.read_text(encoding="utf-8")).get(language, {})
     except Exception:
         return 0
 

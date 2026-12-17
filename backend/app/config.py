@@ -35,6 +35,27 @@ def _load_dotenv() -> None:
 
 _load_dotenv()
 
+# The value .env.example used to ship. Anyone can read it, so a token signed
+# with it proves nothing.
+_PUBLISHED_SECRETS = {"", "dev-secret-change-me"}
+
+
+def _jwt_secret() -> str:
+    """The token signing key, never a value printed in this repository.
+
+    It fell back to a literal in the source, so a deployment that forgot to
+    set it accepted a token anyone could mint for any user id -- no PIN
+    needed. Unset now means a random key for this process: sign-ins stop
+    surviving a restart, which is the honest cost of not configuring one.
+    """
+    import secrets
+    value = os.getenv("JWT_SECRET", "").strip()
+    if value in _PUBLISHED_SECRETS:
+        print("config: JWT_SECRET is not set; using a random key for this "
+              "process. Sign-ins will not survive a restart.")
+        return secrets.token_urlsafe(32)
+    return value
+
 
 class Settings:
     def __init__(self) -> None:
@@ -55,7 +76,7 @@ class Settings:
                     "DATABASE_URL points at Postgres but psycopg2 is not "
                     "installed. Add psycopg2-binary to backend/requirements.txt, "
                     "or unset DATABASE_URL to fall back to SQLite.")
-        self.jwt_secret = os.getenv("JWT_SECRET", "dev-secret-change-me")
+        self.jwt_secret = _jwt_secret()
         self.jwt_algorithm = "HS256"
         self.jwt_ttl_hours = int(os.getenv("JWT_TTL_HOURS", "12"))
         self.public_base_url = os.getenv("PUBLIC_BASE_URL", "").rstrip("/")

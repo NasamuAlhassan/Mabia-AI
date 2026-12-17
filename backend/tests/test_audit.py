@@ -93,6 +93,29 @@ def test_a_device_cannot_push_what_only_the_server_records(
     assert db.get(PatientState, amina.id).risk_level == "red"
 
 
+# ------------------------------------------------------------- AUTH-6
+
+
+@pytest.mark.parametrize("value", [None, "", "dev-secret-change-me"])
+def test_the_published_jwt_secret_is_never_used(monkeypatch, value):
+    """A deployment without JWT_SECRET accepted tokens signed with a literal
+    anyone could read in the source."""
+    from app import config
+    if value is None:
+        monkeypatch.delenv("JWT_SECRET", raising=False)
+    else:
+        monkeypatch.setenv("JWT_SECRET", value)
+    first, second = config._jwt_secret(), config._jwt_secret()
+    assert first not in ("", "dev-secret-change-me")
+    assert first != second            # random, not a fixed fallback
+
+
+def test_a_configured_jwt_secret_is_used_as_given(monkeypatch):
+    from app import config
+    monkeypatch.setenv("JWT_SECRET", "a-real-secret")
+    assert config._jwt_secret() == "a-real-secret"
+
+
 # ------------------------------------------------- TEL-1, TEL-2, AUTH-7
 
 

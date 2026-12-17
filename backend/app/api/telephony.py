@@ -318,10 +318,13 @@ def _settle_contact(db: Session, session: CallSession) -> None:
 
     if session.outcome == "completed":
         contact.status = "done"
+        contact.completed_at = dt.datetime.utcnow()
         return
 
-    contact.attempts = (contact.attempts or 0) + 1
-    contact.status = "missed" if contact.attempts >= 3 else "pending"
+    # Not incremented here. The attempt was counted when the call was placed;
+    # counting it again at the end (and a third time below, when she had
+    # answered something) retired a contact after one "call me later".
+    contact.status = "missed" if (contact.attempts or 0) >= 3 else "pending"
 
 
 def _after_call(db: Session, session: CallSession, keep_open: bool = False) -> None:
@@ -366,8 +369,6 @@ def _after_call(db: Session, session: CallSession, keep_open: bool = False) -> N
             # contact -- due_contacts only ever selects "pending", so nobody
             # ever rang her again for it and she appeared on no list.
             _settle_contact(db, session)
-            contact.attempts = (contact.attempts or 0) + 1
-            contact.completed_at = dt.datetime.utcnow()
             db.flush()
 
     if level == "red" and session.patient_id:

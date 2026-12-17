@@ -248,6 +248,39 @@ def test_one_scheduler_run_rings_each_woman_at_most_once(client, db, auth):
     assert max(per_woman.values()) == 1, per_woman
 
 
+# ------------------------------------------------------------- TEL-7
+
+
+def test_one_call_counts_as_one_attempt(client, db, auth):
+    """Placement, the end of the call and a collected answer each added one,
+    so a single 'call me later' left attempts at 3 and retired the contact."""
+    from app.models import CallSession, Contact
+    zeinab = _patient(db, "Zeinab Mahama")
+    contact = (db.query(Contact)
+                 .filter(Contact.patient_id == zeinab.id,
+                         Contact.status == "pending")
+                 .order_by(Contact.due_date).first())
+    contact.attempts = 0
+    contact.due_date = dt.date.today() - dt.timedelta(days=400)   # first in line
+    db.commit()
+
+    client.post("/api/contacts/run-due", headers=auth)
+    db.expire_all()
+    session = (db.query(CallSession)
+                 .filter(CallSession.contact_id == contact.id)
+                 .order_by(CallSession.started_at.desc()).first())
+    assert db.get(Contact, contact.id).attempts == 1
+
+    _press(client, session.id, zeinab.phone)
+    _press(client, session.id, zeinab.phone, "1")     # consents
+    _press(client, session.id, zeinab.phone, "1")     # yes to the first sign
+    _press(client, session.id, zeinab.phone, active="0")   # then the call drops
+    db.expire_all()
+    contact = db.get(Contact, contact.id)
+    assert contact.attempts == 1
+    assert contact.status == "pending"
+
+
 # ------------------------------------------------------------- EMG-8
 
 

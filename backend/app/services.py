@@ -821,9 +821,12 @@ def run_due_contacts(db: Session, limit: int = 25) -> dict:
         if patient.id in rung:
             continue
         rung.add(patient.id)
-        contact.attempts = (contact.attempts or 0) + 1
         session, result = tel_service.outreach_call(db, patient, contact)
+        # An attempt is a call that rang. One the provider refused (no
+        # credit, a bad key) reached nobody, and counting it retired the
+        # contact after three refused runs with no call ever made.
         if result.ok:
+            contact.attempts = (contact.attempts or 0) + 1
             placed.append({"patient": patient.name, "week": contact.week,
                            "session_id": session.id})
         else:

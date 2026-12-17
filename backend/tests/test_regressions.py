@@ -3324,7 +3324,9 @@ def test_one_dropped_call_does_not_retire_an_antenatal_contact(db):
     assert contact.status == "pending", \
         "retired after one drop, so she is never called again for week 30"
 
-    contact.attempts = 2
+    # The third call, counted when it is placed (run_due_contacts does that;
+    # this test places it directly, so it counts it the same way).
+    contact.attempts = 3
     session2, _ = tel.start_call(db, phone=patient.phone, patient_id=patient.id,
                                  purpose="outreach", language="english")
     session2.contact_id = contact.id

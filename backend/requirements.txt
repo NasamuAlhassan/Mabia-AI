@@ -1,8 +1,11 @@
-fastapi==0.115.6
+fastapi==0.120.4
+# Pinned explicitly: 0.49.1 fixes the Range-header DoS on the public /audio
+# mount (CVE-2025-62727) and 0.47.2 the multipart rollover stall (CVE-2025-54121).
+starlette==0.49.3
 uvicorn[standard]==0.34.0
 SQLAlchemy==2.0.36
 pydantic==2.10.4
-python-multipart==0.0.20
+python-multipart==0.0.34
 httpx==0.28.1
 # Needed whenever DATABASE_URL points at Postgres, which it does on Render.
 # Locally the default is SQLite and this simply goes unused.

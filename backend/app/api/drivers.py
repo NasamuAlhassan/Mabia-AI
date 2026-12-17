@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..models import (CareCircleMember, Dispatch, Driver, Emergency, Patient,
                       User)
-from ..security import current_user
+from ..security import current_user, patient_in_reach
 from .. import phones, services
 
 router = APIRouter(prefix="/api/drivers", tags=["drivers"])
@@ -313,7 +313,13 @@ def log_location(dispatch_id: str, body: LocationIn,
     dispatch = db.get(Dispatch, dispatch_id)
     if dispatch is None:
         raise HTTPException(404, "No such dispatch")
-    if not services.is_open(db.get(Emergency, dispatch.emergency_id)):
+    emergency = db.get(Emergency, dispatch.emergency_id)
+    # The same scoping as its twin under /api/emergencies. Without it a worker
+    # at another facility could rewrite what the receiving facility's board
+    # says about a vehicle on its way.
+    if emergency is not None:
+        patient_in_reach(db, emergency.patient_id, user)
+    if not services.is_open(emergency):
         raise HTTPException(409, "That case is closed")
     services.log_driver_location(db, dispatch, body.note.strip())
     db.commit()

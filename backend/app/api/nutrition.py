@@ -12,7 +12,7 @@ from ..data.foods import (CHILD_GROUPS, FOODS, MDDW_GROUPS, REGION_ZONES,
 from ..db import get_db
 from ..engines.nutrition import MDD_CHILD, MDD_W, Recall, questions, recommend
 from ..models import Patient, User
-from ..security import current_user
+from ..security import current_user, patient_in_reach
 
 router = APIRouter(prefix="/api/nutrition", tags=["nutrition"])
 
@@ -103,7 +103,10 @@ class RecallIn(BaseModel):
 def assess(body: RecallIn, db: Session = Depends(get_db),
            user: User = Depends(current_user)):
     """Score the recall and choose the one message she will actually hear."""
-    patient = db.get(Patient, body.patient_id) if body.patient_id else None
+    # Scoped like the record: with save it writes to her log, and even without
+    # it the reply is built from her region, taboos and affordability.
+    patient = (patient_in_reach(db, body.patient_id, user)
+               if body.patient_id else None)
     # A form filled in on paper and typed up is a completed questionnaire:
     # everything not ticked was asked and denied. Saying so explicitly is the
     # point -- the old constructor inferred it, which is how a partially

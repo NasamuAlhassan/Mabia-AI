@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..engines.risk import AMBER, GREEN, RED
 from ..models import Patient, PatientState, User
-from ..security import current_user
+from ..security import current_user, reach_clause
 from ..events import UNMEASURED_AFTER
 
 router = APIRouter(prefix="/api/worklist", tags=["worklist"])
@@ -35,7 +35,8 @@ def weeks_pregnant(patient):
 @router.get("")
 def worklist(db: Session = Depends(get_db), user: User = Depends(current_user),
              mine: bool = False):
-    query = db.query(Patient).filter(Patient.status == "active")
+    query = db.query(Patient).filter(Patient.status == "active",
+                                     reach_clause(user))
     if mine:
         query = query.filter(Patient.assigned_cho_id == user.id)
     rows = []
@@ -74,7 +75,9 @@ def nutrition_worklist(db: Session = Depends(get_db),
     from .. import events as ev
 
     rows = []
-    for patient in db.query(Patient).filter(Patient.status == "active").all():
+    for patient in (db.query(Patient)
+                      .filter(Patient.status == "active", reach_clause(user))
+                      .all()):
         state = db.get(PatientState, patient.id)
         if not state:
             continue

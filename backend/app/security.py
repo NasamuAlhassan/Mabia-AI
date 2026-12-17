@@ -108,15 +108,34 @@ def patient_in_reach(db, patient_id: str, user):
     from .models import Patient
 
     patient = db.get(Patient, patient_id)
-    if patient is None:
+    if patient is None or not can_reach(patient, user):
         raise HTTPException(404, "No such patient")
+    return patient
 
+
+def can_reach(patient, user) -> bool:
+    """The rule patient_in_reach applies, for code that must not raise."""
     # Newly enrolled households are not yet assigned to anyone; refusing those
     # would break enrolment, which is the moment the circle is most useful.
     if patient.assigned_cho_id is None and patient.facility_id is None:
-        return patient
+        return True
     if patient.assigned_cho_id == user.id:
-        return patient
-    if patient.facility_id and patient.facility_id == user.facility_id:
-        return patient
-    raise HTTPException(404, "No such patient")
+        return True
+    return bool(patient.facility_id and patient.facility_id == user.facility_id)
+
+
+def reach_clause(user):
+    """The same rule as a SQL condition on Patient, for list endpoints.
+
+    The record, the care circle and the emergency list applied it; the patient
+    list, the worklists, the due list and the sync feed did not, so any account
+    at any facility could read every household in the country in bulk.
+    """
+    from sqlalchemy import and_, false, or_
+    from .models import Patient
+
+    return or_(Patient.assigned_cho_id == user.id,
+               (Patient.facility_id == user.facility_id)
+               if user.facility_id else false(),
+               and_(Patient.assigned_cho_id.is_(None),
+                    Patient.facility_id.is_(None)))

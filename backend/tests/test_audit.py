@@ -1,0 +1,173 @@
+"""Regression tests for the findings of the December 2026 audit.
+
+Each test states the failure it guards against. See audit/FINDINGS.md for the
+finding IDs quoted in the docstrings.
+"""
+import datetime as dt
+import os
+import tempfile
+
+import pytest
+
+os.environ["DATABASE_URL"] = "sqlite:///" + os.path.join(
+    tempfile.mkdtemp(), "audit.db")
+os.environ["SEED_ON_START"] = "0"
+
+from fastapi.testclient import TestClient  # noqa: E402
+
+from app.db import Base, SessionLocal, engine, get_db  # noqa: E402
+from app.main import app  # noqa: E402
+from app.models import (Dispatch, Driver, Emergency, Event, Facility,  # noqa: E402
+                        Message, Patient, User)
+from app.security import hash_pin  # noqa: E402
+
+OUTSIDER_PHONE = "+233209999701"
+
+
+@pytest.fixture(scope="module")
+def db():
+    Base.metadata.drop_all(bind=engine)
+    Base.metadata.create_all(bind=engine)
+    session = SessionLocal()
+    from app.seed import seed
+    seed(session)
+    far = Facility(name="Far Away CHPS", community="Far", region="Volta")
+    session.add(far)
+    session.flush()
+    session.add(User(name="Outside Worker", phone=OUTSIDER_PHONE, role="nurse",
+                     pin_hash=hash_pin("1234"), facility_id=far.id))
+    session.commit()
+    app.dependency_overrides[get_db] = lambda: session
+    yield session
+    app.dependency_overrides.clear()
+    session.close()
+
+
+@pytest.fixture(scope="module")
+def client(db):
+    return TestClient(app)
+
+
+def _login(client, phone):
+    r = client.post("/api/auth/login", json={"phone": phone, "pin": "1234"})
+    assert r.status_code == 200, r.text
+    return {"Authorization": "Bearer " + r.json()["token"]}
+
+
+@pytest.fixture(scope="module")
+def auth(client):
+    return _login(client, "+233200000001")
+
+
+@pytest.fixture(scope="module")
+def outsider(client):
+    return _login(client, OUTSIDER_PHONE)
+
+
+def _patient(db, name):
+    return db.query(Patient).filter(Patient.name == name).one()
+
+
+# ------------------------------------------------- AUTH-2, -3, -4, -9, -10
+
+
+def test_an_outsider_cannot_write_a_danger_sign_on_another_facilitys_patient(
+        client, db, outsider):
+    """AUTH-3: the 404 came after the commit, so the sign, the emergency and
+    the SMS to her health worker had all happened already."""
+    memuna = _patient(db, "Memuna Iddris")
+    events = db.query(Event).filter(Event.patient_id == memuna.id).count()
+    messages = db.query(Message).count()
+
+    r = client.post("/api/patients/{}/observations".format(memuna.id),
+                    headers=outsider, json={"signs": ["bleeding"]})
+
+    assert r.status_code == 404
+    db.expire_all()
+    assert db.query(Event).filter(Event.patient_id == memuna.id).count() == events
+    assert db.query(Emergency).filter(Emergency.patient_id == memuna.id).count() == 0
+    assert db.query(Message).count() == messages
+
+
+@pytest.mark.parametrize("path, key", [
+    ("/api/patients", None),
+    ("/api/worklist", "patients"),
+    ("/api/worklist/nutrition", "patients"),
+    ("/api/contacts/due", "due"),
+])
+def test_lists_show_only_patients_in_reach(client, auth, outsider, path, key):
+    """AUTH-4: the record was scoped and the lists beside it were not."""
+    def names(headers):
+        body = client.get(path, headers=headers).json()
+        rows = body if key is None else body[key]
+        return {row["name"] for row in rows}
+
+    assert "Amina Fuseini" in names(auth)
+    assert names(outsider) == set()
+
+
+def test_sync_pull_returns_only_events_in_reach(client, auth, outsider):
+    """AUTH-2: the pull was a dump of the whole event log."""
+    assert client.get("/api/sync/pull", headers=auth).json()["count"] > 0
+    assert client.get("/api/sync/pull", headers=outsider).json()["count"] == 0
+
+
+def test_sync_push_refuses_an_event_for_a_patient_out_of_reach(client, db, outsider):
+    """AUTH-10: push checked that the patient existed, not whose she was."""
+    zeinab = _patient(db, "Zeinab Mahama")
+    r = client.post("/api/sync/push", headers=outsider, json={"events": [{
+        "event_id": "audit-outsider-push-1", "patient_id": zeinab.id,
+        "event_type": "muac_measured",
+        "payload": {"subject": "mother", "value_cm": 19.0},
+        "occurred_at": dt.datetime.utcnow().isoformat()}]})
+    assert r.status_code == 200
+    assert r.json()["accepted"] == 0
+    assert [x["reason"] for x in r.json()["rejected"]] == ["unknown patient"]
+    assert db.get(Event, "audit-outsider-push-1") is None
+
+
+def test_nutrition_assess_refuses_a_patient_out_of_reach(client, db, outsider):
+    """AUTH-10: with save it wrote a diet recall into any woman's log."""
+    zeinab = _patient(db, "Zeinab Mahama")
+    before = db.query(Event).filter(Event.patient_id == zeinab.id).count()
+    r = client.post("/api/nutrition/assess", headers=outsider, json={
+        "instrument": "mdd_w", "present": ["grains"], "complete": True,
+        "patient_id": zeinab.id, "save": True})
+    assert r.status_code == 404
+    db.expire_all()
+    assert db.query(Event).filter(Event.patient_id == zeinab.id).count() == before
+
+
+def test_the_drivers_location_route_is_scoped_like_its_twin(client, db, auth, outsider):
+    """AUTH-9: /api/emergencies/dispatches/{id}/location was scoped and
+    /api/drivers/dispatches/{id}/location was not."""
+    emergency = db.query(Emergency).first()
+    dispatch = Dispatch(emergency_id=emergency.id, position=1, status="offered",
+                        driver_id=db.query(Driver).first().id)
+    db.add(dispatch)
+    db.commit()
+
+    r = client.post("/api/drivers/dispatches/{}/location".format(dispatch.id),
+                    headers=outsider, json={"note": "He has turned back"})
+    assert r.status_code == 404
+    db.expire_all()
+    assert db.get(Dispatch, dispatch.id).location_note is None
+
+    r = client.post("/api/drivers/dispatches/{}/location".format(dispatch.id),
+                    headers=auth, json={"note": "At the junction"})
+    assert r.status_code == 200
+
+
+def test_simulator_lists_are_scoped(client, db, auth, outsider):
+    """AUTH-4, TEL-11: every alert text and call transcript, to any account."""
+    assert client.post("/api/contacts/run-due", headers=auth).status_code == 200
+    mine = client.get("/api/simulator/handsets", headers=auth).json()["handsets"]
+    theirs = client.get("/api/simulator/handsets", headers=outsider).json()["handsets"]
+    assert mine and not [h for h in theirs if h["about"]]
+
+    texts = [m["body"] for m in
+             client.get("/api/simulator/messages", headers=outsider).json()["messages"]]
+    assert not [t for t in texts if "Amina" in t]
+    texts = [m["body"] for m in
+             client.get("/api/simulator/messages", headers=auth).json()["messages"]]
+    assert [t for t in texts if "Amina" in t]

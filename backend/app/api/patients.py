@@ -13,7 +13,7 @@ from ..db import get_db
 from ..models import Child, Emergency, Event, Patient, PatientState, User
 from ..security import current_user
 from .. import phones
-from ..security import patient_in_reach
+from ..security import patient_in_reach, reach_clause
 from .emergencies import dispatch_rows, remaining_queue
 from .worklist import weeks_pregnant
 
@@ -132,7 +132,8 @@ def enrol(body: EnrolIn, db: Session = Depends(get_db),
 @router.get("")
 def list_patients(db: Session = Depends(get_db), user: User = Depends(current_user),
                   community: Optional[str] = None):
-    query = db.query(Patient).filter(Patient.status != "closed")
+    query = db.query(Patient).filter(Patient.status != "closed",
+                                     reach_clause(user))
     if community:
         query = query.filter(Patient.community == community)
     return [_summary(db, p) for p in query.order_by(Patient.name).all()]
@@ -203,9 +204,11 @@ def record_observation(patient_id: str, body: ObservationIn,
                        db: Session = Depends(get_db),
                        user: User = Depends(current_user)):
     """A household visit. Appends; never overwrites what the call recorded."""
-    patient = db.get(Patient, patient_id)
-    if not patient:
-        raise HTTPException(404, "No such patient")
+    # Before anything is written. The read at the end applied this check, but
+    # only after the commit, so a worker at another facility got a 404 for a
+    # danger sign that had already been stored, raised as an emergency and
+    # texted to the patient's own health worker.
+    patient = patient_in_reach(db, patient_id, user)
     when = body.occurred_at or dt.datetime.utcnow()
 
     if body.signs or body.denied:

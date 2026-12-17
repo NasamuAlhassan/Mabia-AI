@@ -16,7 +16,7 @@ from .. import services
 from ..db import get_db
 from ..models import Contact, Patient, User
 from ..security import current_user
-from ..security import patient_in_reach
+from ..security import can_reach, patient_in_reach
 
 router = APIRouter(prefix="/api/contacts", tags=["contacts"])
 
@@ -55,7 +55,7 @@ def list_due(db: Session = Depends(get_db), user: User = Depends(current_user)):
     rows = []
     for contact in services.due_contacts(db):
         patient = db.get(Patient, contact.patient_id)
-        if not patient:
+        if not patient or not can_reach(patient, user):
             continue
         rows.append({"contact_id": contact.id, "patient_id": patient.id,
                      "name": patient.name, "community": patient.community,

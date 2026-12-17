@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..models import CallSession, Message, Patient, User
-from ..security import current_user
+from ..security import can_reach, current_user
 from ..telephony import simulator as sim
 
 router = APIRouter(prefix="/api/simulator", tags=["simulator"])
@@ -22,6 +22,10 @@ def handsets(db: Session = Depends(get_db), user: User = Depends(current_user)):
     rows = []
     for session in sim.pending_handsets(db):
         patient = db.get(Patient, session.patient_id) if session.patient_id else None
+        # Her transcript is her record: what she answered about bleeding is
+        # on this screen, so it follows the record's scoping.
+        if patient is not None and not can_reach(patient, user):
+            continue
         # Whose handset is this? For a dispatch it is the driver's, not the
         # patient's -- showing her name on his phone was confusing.
         who = patient.name if patient else session.phone
@@ -47,6 +51,11 @@ def handsets(db: Session = Depends(get_db), user: User = Depends(current_user)):
 def messages(db: Session = Depends(get_db), user: User = Depends(current_user)):
     rows = []
     for message in sim.recent_messages(db):
+        # Alerts name the patient and her danger sign. Messages about someone
+        # outside this worker's reach are not hers to read.
+        patient = db.get(Patient, message.patient_id) if message.patient_id else None
+        if patient is not None and not can_reach(patient, user):
+            continue
         rows.append({"id": message.id, "to": message.to_phone,
                      "body": message.body, "kind": message.kind,
                      "status": message.status, "error": message.error,

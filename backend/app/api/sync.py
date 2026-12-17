@@ -16,7 +16,7 @@ from .. import events as ev
 from ..data.foods import REGION_ZONES, UNKNOWN_REGION
 from ..db import get_db
 from ..models import Event, Patient, User
-from ..security import current_user
+from ..security import can_reach, current_user, reach_clause
 from .. import phones
 
 router = APIRouter(prefix="/api/sync", tags=["sync"])
@@ -140,8 +140,11 @@ def push(body: PushIn, db: Session = Depends(get_db),
                 continue
 
         # An event for a patient who does not exist used to create a stray
-        # PatientState row, inflating every metric denominator.
-        if patient_id and db.get(Patient, patient_id) is None:
+        # PatientState row, inflating every metric denominator. One outside
+        # this worker's reach is answered the same way, so the reply does not
+        # say whether she exists.
+        target = db.get(Patient, patient_id) if patient_id else None
+        if patient_id and (target is None or not can_reach(target, user)):
             rejected.append({"event_id": item.event_id,
                              "reason": "unknown patient"})
             continue
@@ -189,7 +192,12 @@ def push(body: PushIn, db: Session = Depends(get_db),
 @router.get("/pull")
 def pull(since: Optional[dt.datetime] = None, limit: int = 500,
          db: Session = Depends(get_db), user: User = Depends(current_user)):
-    query = db.query(Event)
+    # Her own caseload only. This returned the whole log -- every household's
+    # danger signs, care-circle phone numbers and queued enrolment forms -- to
+    # any account, while the record endpoint refused the same data one at a time.
+    limit = max(1, min(limit, 1000))
+    query = (db.query(Event).join(Patient, Event.patient_id == Patient.id)
+               .filter(reach_clause(user)))
     if since:
         query = query.filter(Event.server_received_at > since)
     rows = query.order_by(Event.server_received_at.asc()).limit(limit).all()

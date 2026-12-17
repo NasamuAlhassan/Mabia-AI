@@ -160,6 +160,22 @@ def test_an_invented_session_id_cannot_take_over_a_bound_call(client, db):
     assert db.get(CallSession, "audit-bound-call").state == "greet"
 
 
+def test_the_simulator_cannot_press_keys_in_a_real_providers_call(client, db, auth):
+    """TEL-11: /simulator/press drove an Africa's Talking session."""
+    from app.models import CallSession
+    zeinab = _patient(db, "Zeinab Mahama")
+    db.add(CallSession(id="audit-real-call", patient_id=zeinab.id,
+                       direction="outbound", phone=zeinab.phone,
+                       provider="africastalking", purpose="outreach",
+                       state="greet", answers={}, transcript=[]))
+    db.commit()
+    r = client.post("/api/simulator/press", headers=auth,
+                    json={"session_id": "audit-real-call", "digit": "1"})
+    assert r.json() == {"error": "No such call"}
+    db.expire_all()
+    assert db.get(CallSession, "audit-real-call").state == "greet"
+
+
 def test_ussd_lists_only_the_workers_own_caseload(client, db):
     """Posting any worker's number returned every facility's RED list."""
     def screen(phone, text):

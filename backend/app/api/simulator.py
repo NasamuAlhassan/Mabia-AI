@@ -75,7 +75,14 @@ async def press(body: PressIn, db: Session = Depends(get_db),
     from .telephony import voice
 
     session = db.get(CallSession, body.session_id)
-    if session is None:
+    # Only handsets on this screen: a simulator call, about someone in reach.
+    # It drives the real webhook, so a session placed through Africa's
+    # Talking could otherwise be answered from a browser -- a danger sign
+    # entered on a woman's behalf in a call she is having on her own phone.
+    patient = (db.get(Patient, session.patient_id)
+               if session is not None and session.patient_id else None)
+    if (session is None or session.provider != "simulator"
+            or (patient is not None and not can_reach(patient, user))):
         return {"error": "No such call"}
     if session.ringing:
         sim.answer(db, session.id)

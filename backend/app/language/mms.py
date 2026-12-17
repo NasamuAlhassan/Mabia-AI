@@ -94,11 +94,8 @@ def synthesise(text: str, language: str) -> Tuple[bool, bytes, Optional[str]]:
         return False, b"", (
             "No MMS model exists for {}. This language needs Khaya, or a "
             "recorded human voice.".format(language))
-    if not installed():
-        return False, b"", (
-            "torch and transformers are not installed. Run: "
-            "pip install torch transformers")
-
+    # The text is checked first: an input that would be refused anyway should
+    # say why, whether or not torch happens to be installed on this machine.
     text = (text or "").strip()
     if not text:
         return False, b"", "There is nothing to say."
@@ -109,6 +106,10 @@ def synthesise(text: str, language: str) -> Tuple[bool, bytes, Optional[str]]:
             "left to run inside a web request. Split it into two prompts -- "
             "which is better on a phone line anyway.".format(
                 len(text), MAX_SYNTHESIS_CHARS))
+    if not installed():
+        return False, b"", (
+            "torch and transformers are not installed. Run: "
+            "pip install torch transformers")
 
     try:
         import numpy as np

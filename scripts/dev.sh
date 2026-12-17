@@ -21,7 +21,8 @@ bin="$(cd "$(bin_of)" && pwd)"
 # memory only, unless the environment or backend/.env already sets a usable
 # one. The app treats blank and the value .env.example once shipped as unset.
 usable() { v="$(printf '%s' "$1" | tr -d "\"' \t\r")"; [ -n "$v" ] && [ "$v" != "dev-secret-change-me" ]; }
-from_file="$( { sed -n 's/^[[:space:]]*JWT_SECRET[[:space:]]*=//p' backend/.env 2>/dev/null || true; } | tail -n 1)"
+# The first JWT_SECRET line, as the app reads it, after any byte-order mark.
+from_file="$( { sed -e '1s/^\xEF\xBB\xBF//' backend/.env 2>/dev/null || true; } | sed -n 's/^[[:space:]]*JWT_SECRET[[:space:]]*=//p' | head -n 1)"
 if ! usable "${JWT_SECRET:-}" && ! { [ -z "${JWT_SECRET+x}" ] && usable "$from_file"; }; then
   JWT_SECRET="$("$bin/python" -c 'import secrets; print(secrets.token_urlsafe(32))')"
   export JWT_SECRET

@@ -141,8 +141,10 @@ async def voice(request: Request, db: Session = Depends(get_db)):
                 # Put through to a nurse and then over: the rest of the
                 # cascade needed another keypress that never comes after a
                 # <Dial>, so this ended with nobody told. A check-in call
-                # offers the same 9-for-a-nurse, so it is covered too.
-                if (session.nurse_attempt or 0) > 0:
+                # offers the same 9-for-a-nurse, so it is covered too; the
+                # Setup test call (no patient, not the hotline) is not.
+                if (session.nurse_attempt or 0) > 0 and (
+                        session.patient_id or session.purpose == "hotline"):
                     services.call_ended_after_routing(db, session)
         db.commit()
         return Response(status_code=200)

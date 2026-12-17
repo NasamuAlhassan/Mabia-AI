@@ -946,3 +946,19 @@ def test_a_sign_reported_again_offline_after_a_cancel_opens_a_case_but_an_amber_
 
     push("r2-again", {"signs": ["bleeding"]}, 2)           # a new report of the sign
     assert len(cases()) == 2, [c.status for c in cases()]
+
+
+# --- Round 2 R2-5: the Setup test call alerts nobody ------------------------
+
+def test_pressing_9_on_the_setup_test_call_alerts_nobody(client, db):
+    """The test call has no patient. Pressing 9 on it sent 'a hotline caller
+    was put through to a nurse' with the tester's number to a worker."""
+    from app.telephony import service as tel
+    session, _ = tel.start_call(db, phone="+233241234594", purpose="outreach",
+                                language="english")
+    db.commit()
+    since = len(_texts(db, 0))
+    _press(client, session.id, "+233241234594")
+    assert "<Dial" in _press(client, session.id, "+233241234594", "9")
+    _press(client, session.id, "+233241234594", active="0")
+    assert not any("put through to a nurse" in t for t in _texts(db, since))

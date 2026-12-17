@@ -186,7 +186,8 @@ def alert_care_circle(db: Session, patient: Patient, reason_text: str,
     return sent
 
 
-def validate_emergency(db: Session, emergency: Emergency, user: User) -> Emergency:
+def validate_emergency(db: Session, emergency: Emergency,
+                       user: User) -> Optional[Emergency]:
     """The human-in-the-loop gate. Nothing leaves this building before it.
 
     That now includes the family. Alerting them on an unreviewed keypress meant
@@ -200,10 +201,19 @@ def validate_emergency(db: Session, emergency: Emergency, user: User) -> Emergen
     if emergency.validated_at is not None:
         return emergency
 
-    emergency.status = "validated"
-    emergency.validated_by = user.id
-    emergency.validated_at = dt.datetime.utcnow()
-    db.flush()
+    # Claimed in the database, not decided from this request's copy of the
+    # row. Two confirms a fraction of a second apart -- a double tap on a slow
+    # link, or two workers -- both read "unconfirmed" and both texted the
+    # family and rang a driver. The conditional UPDATE lets exactly one win.
+    now = dt.datetime.utcnow()
+    claimed = (db.query(Emergency)
+                 .filter(Emergency.id == emergency.id,
+                         Emergency.validated_at.is_(None))
+                 .update({"status": "validated", "validated_by": user.id,
+                          "validated_at": now}, synchronize_session=False))
+    db.refresh(emergency)
+    if not claimed:
+        return None     # another request confirmed it first; it does the rest
     ev.record(db, patient_id=emergency.patient_id, actor_id=user.id,
               event_type=ev.EMERGENCY_VALIDATED,
               payload={"emergency_id": emergency.id})
@@ -442,6 +452,23 @@ def is_open(emergency) -> bool:
     return bool(emergency) and emergency.status in OPEN_STATES
 
 
+def _claim_the_ride(db: Session, emergency: Emergency) -> bool:
+    """Make this the one accept that counts, in the database.
+
+    The check above reads this request's view of the dispatches; two drivers
+    pressing 1 together both saw none accepted, and the woman got two
+    vehicles and the facility two alerts. Only one UPDATE can move the case
+    out of the states a driver can still accept from.
+    """
+    claimed = (db.query(Emergency)
+                 .filter(Emergency.id == emergency.id,
+                         Emergency.status.in_(["validated", "dispatching",
+                                               "no_transport"]))
+                 .update({"status": "transporting"}, synchronize_session=False))
+    db.refresh(emergency)
+    return bool(claimed)
+
+
 def driver_responded(db: Session, dispatch: Dispatch, accepted: bool) -> Dispatch:
     # Two drivers both pressing 1 used to give one woman two vehicles and the
     # facility two alerts, with the UI showing whichever the ORM returned first.
@@ -460,8 +487,9 @@ def driver_responded(db: Session, dispatch: Dispatch, accepted: bool) -> Dispatc
         dispatch.responded_at = dt.datetime.utcnow()
         db.flush()
         return dispatch
-    if accepted and emergency and any(
-            d.status == "accepted" for d in emergency.dispatches):
+    if accepted and emergency and (
+            any(d.status == "accepted" for d in emergency.dispatches)
+            or not _claim_the_ride(db, emergency)):
         dispatch.status = "cancelled"
         dispatch.responded_at = dt.datetime.utcnow()
         db.flush()

@@ -67,8 +67,10 @@ def validate(emergency_id: str, db: Session = Depends(get_db),
     # than dispatching a second vehicle.
     if emergency.status != "pending_validation":
         return _view(db, emergency)
-    services.validate_emergency(db, emergency, user)
-    services.offer_next_driver(db, emergency)
+    # Only the request that actually confirmed it rings a driver. The loser of
+    # two simultaneous confirms used to ring a second one.
+    if services.validate_emergency(db, emergency, user) is not None:
+        services.offer_next_driver(db, emergency)
     db.commit()
     return _view(db, emergency)
 

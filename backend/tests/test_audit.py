@@ -189,6 +189,47 @@ def test_ussd_lists_only_the_workers_own_caseload(client, db):
     assert screen("+233200000001", "1*-1") == "END Not a valid choice."
 
 
+# ------------------------------------------------------------- EMG-5
+
+
+def test_two_confirms_of_one_emergency_alert_the_family_once(db):
+    """Two requests that both read 'unconfirmed' both texted the family and
+    rang a driver. Simulated with two sessions holding stale copies."""
+    from app import services
+    from app.models import CareCircleMember
+    hawa = _patient(db, "Hawa Sulemana")
+    emergency = services.raise_emergency(db, hawa, ["sign.bleeding"], source="visit")
+    if not db.query(CareCircleMember).filter(
+            CareCircleMember.patient_id == hawa.id,
+            CareCircleMember.role == "decision_maker").first():
+        db.add(CareCircleMember(patient_id=hawa.id, role="decision_maker",
+                                name="Husband", phone="+233240000777",
+                                confirmed=True))
+    db.commit()
+    cho = db.query(User).filter(User.phone == "+233200000001").one()
+
+    first, second = SessionLocal(), SessionLocal()
+    try:
+        mine = first.get(Emergency, emergency.id)
+        theirs = second.get(Emergency, emergency.id)
+        assert mine.validated_at is None and theirs.validated_at is None
+
+        services.validate_emergency(first, mine, first.get(User, cho.id))
+        first.commit()
+        texted = first.query(Message).filter(Message.kind == "circle_alert",
+                                             Message.patient_id == hawa.id).count()
+        assert texted >= 1
+
+        services.validate_emergency(second, theirs, second.get(User, cho.id))
+        second.commit()
+        assert second.query(Message).filter(
+            Message.kind == "circle_alert",
+            Message.patient_id == hawa.id).count() == texted
+    finally:
+        first.close()
+        second.close()
+
+
 # ------------------------------------------------------------- DATA-6
 
 

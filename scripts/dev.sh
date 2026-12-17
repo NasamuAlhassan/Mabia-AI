@@ -16,6 +16,14 @@ if [ ! -d backend/.venv ]; then
 fi
 bin="$(cd "$(bin_of)" && pwd)"
 
+# Without a signing key the API makes a random one per process, so every
+# --reload would sign everyone out. One key for this session, kept in memory
+# only, unless the environment or backend/.env already sets one.
+if [ -z "${JWT_SECRET:-}" ] && ! grep -Eq '^[[:space:]]*JWT_SECRET[[:space:]]*=[[:space:]]*[^[:space:]]' backend/.env 2>/dev/null; then
+  JWT_SECRET="$("$bin/python" -c 'import secrets; print(secrets.token_urlsafe(32))')"
+  export JWT_SECRET
+fi
+
 if [ ! -d frontend/node_modules ]; then
   echo "Installing web dependencies..."
   (cd frontend && npm install --silent)

@@ -849,3 +849,29 @@ def test_the_inbound_board_is_scoped_for_an_account_with_no_facility(client, db)
     finally:
         emergency.status = "cancelled"
         db.commit()
+
+
+# --- Re-audit RA-7: payload shapes, and deliveries ---------------------------
+
+@pytest.mark.parametrize("payload", [
+    {"score": 4, "unknown": 5},
+    {"score": 4, "missing": "meat"},
+    {"score": "four"},
+])
+def test_a_malformed_diet_recall_is_refused_without_losing_the_batch(client, db, auth, payload):
+    """len(5) raised in the fold: the whole batch failed with a 500 and the
+    good visit sent with it was lost."""
+    hawa = _patient(db, "Hawa Sulemana")
+    now = dt.datetime.utcnow().isoformat()
+    tag = str(abs(hash(str(payload))))
+    good = {"event_id": "ra7-good-" + tag, "patient_id": hawa.id,
+            "event_type": "visit_recorded", "payload": {"note": "fine"}, "occurred_at": now}
+    bad = {"event_id": "ra7-bad-" + tag, "patient_id": hawa.id,
+           "event_type": "diet_recall", "payload": payload, "occurred_at": now}
+    r = client.post("/api/sync/push", headers=auth, json={"events": [good, bad]})
+    assert r.status_code == 200, r.text
+    assert r.json()["accepted"] == 1 and len(r.json()["rejected"]) == 1
+    db.expire_all()
+    assert db.get(Event, "ra7-good-" + tag) is not None
+    assert client.get(f"/api/patients/{hawa.id}", headers=auth).status_code == 200
+

@@ -112,7 +112,11 @@ def _malformed(payload: dict) -> List[str]:
         if key in payload and not (isinstance(payload[key], list) and all(
                 isinstance(x, str) for x in payload[key])):
             bad.append(key)
-    for key in ("muac_mother", "muac_child", "value_cm"):
+    # The diet recall: the fold takes len() of these and compares the score.
+    for key in ("unknown", "missing"):
+        if payload.get(key) is not None and not isinstance(payload[key], list):
+            bad.append(key)
+    for key in ("muac_mother", "muac_child", "value_cm", "score"):
         value = payload.get(key)
         if value is not None and (isinstance(value, bool)
                                   or not isinstance(value, (int, float))

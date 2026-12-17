@@ -722,3 +722,43 @@ def test_an_unassigned_womans_hotline_report_sends_one_alert(client, db, auth):
         xml = _press(client, session.id, her.phone, "2")
     new = [t for t in _texts(db, since) if "Unassigned Caller" in t]
     assert len(new) == 1, new
+
+
+# --- Re-audit RA-2: only a new danger reopens a case from sync ---------------
+
+def test_a_benign_sync_after_a_cancelled_alarm_does_not_reopen_it(client, db, auth):
+    """Every push touching a red patient with no open case raised a fresh
+    RED and texted her worker, even a note or a retried batch."""
+    from app.models import Patient
+    edd = (dt.date.today() + dt.timedelta(weeks=20)).isoformat()
+    r = client.post("/api/patients", headers=auth, json={
+        "name": "Cancelled Alarm", "phone": "0241234591", "community": "Kpale",
+        "region": "Northern", "edd": edd, "consent": True})
+    her = r.json()["id"]
+    now = dt.datetime.utcnow().isoformat()
+    bleeding = {"event_id": "ra2-bleeding", "patient_id": her,
+                "event_type": "visit_recorded", "payload": {"signs": ["bleeding"]},
+                "occurred_at": now}
+    client.post("/api/sync/push", headers=auth, json={"events": [bleeding]})
+    db.expire_all()
+    case = db.query(Emergency).filter(Emergency.patient_id == her).one()
+    r = client.post(f"/api/emergencies/{case.id}/cancel", headers=auth,
+                    json={"reason": "mis-pressed"})
+    assert r.status_code == 200, r.text
+
+    def emergencies():
+        db.expire_all()
+        return db.query(Emergency).filter(Emergency.patient_id == her).count()
+
+    note = {"event_id": "ra2-note", "patient_id": her, "event_type": "visit_recorded",
+            "payload": {"note": "brought her a bednet"}, "occurred_at": now}
+    client.post("/api/sync/push", headers=auth, json={"events": [note]})
+    assert emergencies() == 1
+    client.post("/api/sync/push", headers=auth, json={"events": [bleeding]})   # a retry
+    assert emergencies() == 1
+
+    # A sign she did not have before is still a new emergency.
+    fits = {"event_id": "ra2-fits", "patient_id": her, "event_type": "visit_recorded",
+            "payload": {"signs": ["convulsions"]}, "occurred_at": now}
+    client.post("/api/sync/push", headers=auth, json={"events": [fits]})
+    assert emergencies() == 2

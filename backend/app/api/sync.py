@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from .. import events as ev
 from ..data.foods import REGION_ZONES, UNKNOWN_REGION
 from ..db import get_db
-from ..models import Event, Patient, User
+from ..models import Event, Patient, PatientState, User
 from ..security import can_reach, current_user, reach_clause
 from .. import phones
 
@@ -159,6 +159,7 @@ SERVER_ONLY = {ev.CALL_ATTEMPTED, ev.CALL_COMPLETED, ev.EMERGENCY_RAISED,
 def push(body: PushIn, db: Session = Depends(get_db),
          user: User = Depends(current_user)):
     accepted, duplicates, touched, rejected = 0, 0, set(), []
+    reasons_before = {}
     for item in body.events:
         patient_id = item.patient_id
 
@@ -201,6 +202,12 @@ def push(body: PushIn, db: Session = Depends(get_db),
         # the same events the online path writes is what stops the arm
         # measurement, the iron answer and the note from being silently dropped
         # while the CHO is told her visit was saved.
+        if patient_id and patient_id not in reasons_before:
+            known = db.get(PatientState, patient_id)
+            reasons_before[patient_id] = (set(known.reason_codes or [])
+                                          if known and known.risk_level == "red"
+                                          else set())
+
         if item.event_type == "visit_recorded" and patient_id:
             _expand_visit(db, item, patient_id, user)
 
@@ -224,10 +231,18 @@ def push(body: PushIn, db: Session = Depends(get_db),
     # Without this a danger sign recorded with no signal -- the case offline
     # sync exists for -- turned her RED with nothing to confirm, no SMS to her
     # health worker and no driver, until some later contact re-raised it.
+    #
+    # Only for a reason she did not already have. Any push touching a red
+    # patient with no open case raised again -- a note, or a batch retried
+    # after its reply was lost, reopened a false alarm a worker had cancelled
+    # and texted her worker again.
     from .. import services
     for patient_id in touched:
         state = ev.refresh_state(db, patient_id)
-        if state is not None and state.risk_level == "red" and not state.red_open:
+        new_reasons = (set(state.reason_codes or [])
+                       - reasons_before.get(patient_id, set())) if state else set()
+        if (state is not None and state.risk_level == "red" and not state.red_open
+                and new_reasons):
             services.raise_emergency(db, db.get(Patient, patient_id),
                                      state.reason_codes or [], source="visit")
     db.commit()

@@ -132,17 +132,35 @@ def _red_codes(db: Session, patient_id: str) -> set:
     return {r.code for r in verdict.reasons if r.severity == RED}
 
 
-def _affirmed_red(event_type: str, payload: dict) -> set:
-    """RED reasons this event itself reports: a danger sign said yes to, or a
-    child's arm measured. Whether they still stand is for the fold to say."""
-    from ..engines.risk import RED_SIGNS
-    codes = {"sign." + s for s in payload.get("signs") or [] if s in RED_SIGNS}
-    child = (payload.get("muac_child") if event_type == "visit_recorded"
-             else payload.get("value_cm") if payload.get("subject") == "child"
-             else None)
-    if child is not None:
+def _reported(event_type: str, payload: dict) -> set:
+    """Clinical findings this event itself reports: a danger sign said yes to,
+    or an arm measured below the engine's thresholds. Whether they still stand
+    is for the fold to say."""
+    from ..engines import risk
+    codes = {"sign." + s for s in payload.get("signs") or []}
+    if event_type == "visit_recorded":
+        mother, child = payload.get("muac_mother"), payload.get("muac_child")
+    elif event_type == ev.MUAC:
+        value = payload.get("value_cm")
+        mother = value if payload.get("subject") == "mother" else None
+        child = value if payload.get("subject") == "child" else None
+    else:
+        mother = child = None
+    if mother is not None and mother < risk.MOTHER_MUAC_UNDERNUTRITION:
+        codes.add("muac.mother_low")
+    if child is not None and child < risk.CHILD_MUAC_SEVERE:
         codes.add("muac.child_severe")
+    elif child is not None and child < risk.CHILD_MUAC_MODERATE:
+        codes.add("muac.child_moderate")
     return codes
+
+
+def _last_closed(db: Session, patient_id: str):
+    """When her most recent emergency was closed or cancelled, if ever."""
+    from sqlalchemy import func
+    from ..models import Emergency
+    return (db.query(func.max(Emergency.closed_at))
+              .filter(Emergency.patient_id == patient_id).scalar())
 
 
 def _expand_visit(db: Session, item, patient_id: str, user: User) -> None:
@@ -185,7 +203,7 @@ SERVER_ONLY = {ev.CALL_ATTEMPTED, ev.CALL_COMPLETED, ev.EMERGENCY_RAISED,
 def push(body: PushIn, db: Session = Depends(get_db),
          user: User = Depends(current_user)):
     accepted, duplicates, touched, rejected = 0, 0, set(), []
-    red_before, affirmed = {}, {}
+    red_before, reported, closed = {}, {}, {}
     for item in body.events:
         patient_id = item.patient_id
 
@@ -230,6 +248,7 @@ def push(body: PushIn, db: Session = Depends(get_db),
         # while the CHO is told her visit was saved.
         if patient_id and patient_id not in red_before:
             red_before[patient_id] = _red_codes(db, patient_id)
+            closed[patient_id] = _last_closed(db, patient_id)
 
         if item.event_type == "visit_recorded" and patient_id:
             _expand_visit(db, item, patient_id, user)
@@ -244,9 +263,13 @@ def push(body: PushIn, db: Session = Depends(get_db),
             duplicates += 1
         else:
             accepted += 1
-            if patient_id:
-                affirmed.setdefault(patient_id, set()).update(
-                    _affirmed_red(item.event_type, payload))
+            # A report made before her last case was closed was part of what
+            # a person has already dealt with, however late it arrives.
+            stored = db.get(Event, item.event_id) if patient_id else None
+            if stored is not None and (closed[patient_id] is None
+                                       or stored.occurred_at > closed[patient_id]):
+                reported.setdefault(patient_id, set()).update(
+                    _reported(item.event_type, payload))
         if patient_id:
             touched.add(patient_id)
 
@@ -259,18 +282,23 @@ def push(body: PushIn, db: Session = Depends(get_db),
     # health worker and no driver, until some later contact re-raised it.
     #
     # Only for something this push reports: a RED reason she did not have
-    # before, or a RED sign reported again in a new event (a bleed after a
-    # cancelled or refused case is a new emergency). Not for a note, an AMBER
-    # finding, or a batch retried after its reply was lost -- each of those
-    # reopened a false alarm a worker had cancelled and texted her worker.
+    # before, or a finding reported again in a new event, since her last case
+    # closed, that makes her RED now -- a RED sign itself, or any clinical
+    # finding when distance makes it RED. Not for a note, an AMBER finding,
+    # an old report arriving late, or a retried batch: each of those reopened
+    # a false alarm a worker had cancelled and texted her worker.
     from .. import services
     for patient_id in touched:
         state = ev.refresh_state(db, patient_id)
         if state is None or state.risk_level != "red" or state.red_open:
             continue
         red_now = _red_codes(db, patient_id)
+        new = reported.get(patient_id, set())
+        clinical_now = {c for c in (state.reason_codes or [])
+                        if c.startswith(("sign.", "muac."))}
         if (red_now - red_before.get(patient_id, set())
-                or red_now & affirmed.get(patient_id, set())):
+                or red_now & new
+                or ("access.remote" in red_now and new & clinical_now)):
             services.raise_emergency(db, db.get(Patient, patient_id),
                                      state.reason_codes or [], source="visit")
     db.commit()

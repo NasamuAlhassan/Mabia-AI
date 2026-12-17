@@ -941,10 +941,13 @@ def test_a_sign_reported_again_offline_after_a_cancel_opens_a_case_but_an_amber_
     assert client.post(f"/api/emergencies/{cases()[0].id}/cancel", headers=auth,
                        json={"reason": "mis-pressed"}).status_code == 200
 
-    push("r2-thin-arm", {"muac_mother": 21.0}, 1)          # AMBER only
+    # Both later events are dated after the cancel, as they would be in life:
+    # a report dated before it is one a person has already dealt with.
+    after_cancel = (dt.datetime.utcnow() - start).total_seconds() / 3600
+    push("r2-thin-arm", {"muac_mother": 21.0}, after_cancel)          # AMBER only
     assert len(cases()) == 1, [c.status for c in cases()]
 
-    push("r2-again", {"signs": ["bleeding"]}, 2)           # a new report of the sign
+    push("r2-again", {"signs": ["bleeding"]}, after_cancel)           # a new report of the sign
     assert len(cases()) == 2, [c.status for c in cases()]
 
 
@@ -962,3 +965,77 @@ def test_pressing_9_on_the_setup_test_call_alerts_nobody(client, db):
     assert "<Dial" in _press(client, session.id, "+233241234594", "9")
     _press(client, session.id, "+233241234594", active="0")
     assert not any("put through to a nurse" in t for t in _texts(db, since))
+
+
+# --- Round 3 R3-1 / R3-2 / R3-3: re-reports from sync -------------------------
+
+def _enrol(client, auth, name, phone):
+    edd = (dt.date.today() + dt.timedelta(weeks=20)).isoformat()
+    r = client.post("/api/patients", headers=auth, json={
+        "name": name, "phone": phone, "community": "Kpale", "region": "Northern",
+        "edd": edd, "consent": True})
+    assert r.status_code == 200, r.text
+    return r.json()["id"]
+
+
+def _sync_visit(client, auth, patient_id, event_id, payload, when):
+    r = client.post("/api/sync/push", headers=auth, json={"events": [{
+        "event_id": event_id, "patient_id": patient_id, "event_type": "visit_recorded",
+        "payload": payload, "occurred_at": when.isoformat()}]})
+    assert r.status_code == 200, r.text
+
+
+def _cases(db, patient_id):
+    db.expire_all()
+    return db.query(Emergency).filter(Emergency.patient_id == patient_id).all()
+
+
+def _cancel_only_case(client, db, auth, patient_id):
+    case = _cases(db, patient_id)[0]
+    assert client.post(f"/api/emergencies/{case.id}/cancel", headers=auth,
+                       json={"reason": "mis-pressed"}).status_code == 200
+
+
+def test_a_remote_womans_swelling_reported_again_offline_opens_a_case(client, db, auth):
+    """Far from care, swelling is RED. Re-reported offline after a cancelled
+    case it opened nothing, although online and by phone it does."""
+    her = _enrol(client, auth, "Remote Swelling", "0241234595")
+    patient = db.get(Patient, her)
+    patient.minutes_to_facility, patient.road_condition = 120, "poor"
+    db.commit()
+    _sync_visit(client, auth, her, "r3-swell-1", {"signs": ["swelling"]},
+                dt.datetime.utcnow() - dt.timedelta(hours=2))
+    assert len(_cases(db, her)) == 1
+    _cancel_only_case(client, db, auth, her)
+    _sync_visit(client, auth, her, "r3-swell-2", {"signs": ["swelling"]}, dt.datetime.utcnow())
+    assert len(_cases(db, her)) == 2
+
+
+def test_a_normal_child_arm_or_an_old_report_does_not_reopen_a_cancelled_case(client, db, auth):
+    her = _enrol(client, auth, "Old Report", "0241234596")
+    long_ago = dt.datetime.utcnow() - dt.timedelta(hours=30)
+    _sync_visit(client, auth, her, "r3-arm-1", {"muac_child": 10.5}, long_ago)
+    assert len(_cases(db, her)) == 1
+    _cancel_only_case(client, db, auth, her)
+
+    # A healthy arm measured before the severe one: the severe reading stands,
+    # but nothing new was reported.
+    _sync_visit(client, auth, her, "r3-arm-2", {"muac_child": 13.5},
+                long_ago - dt.timedelta(hours=1))
+    assert len(_cases(db, her)) == 1
+
+
+def test_a_late_copy_of_a_report_already_dealt_with_does_not_reopen_its_case(client, db, auth):
+    """A bleed dated before her bleeding case was cancelled, arriving late
+    (a second device, or an online visit whose reply was lost). A late report
+    of something the case did not cover is still new, and still raises."""
+    her = _enrol(client, auth, "Late Copy", "0241234597")
+    long_ago = dt.datetime.utcnow() - dt.timedelta(hours=30)
+    _sync_visit(client, auth, her, "r3-bleed-1", {"signs": ["bleeding"]}, long_ago)
+    _cancel_only_case(client, db, auth, her)
+    _sync_visit(client, auth, her, "r3-bleed-copy", {"signs": ["bleeding"]},
+                long_ago + dt.timedelta(minutes=5))
+    assert len(_cases(db, her)) == 1
+    _sync_visit(client, auth, her, "r3-fits-late", {"signs": ["convulsions"]},
+                long_ago + dt.timedelta(minutes=10))
+    assert len(_cases(db, her)) == 2

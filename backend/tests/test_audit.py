@@ -1039,3 +1039,21 @@ def test_a_late_copy_of_a_report_already_dealt_with_does_not_reopen_its_case(cli
     _sync_visit(client, auth, her, "r3-fits-late", {"signs": ["convulsions"]},
                 long_ago + dt.timedelta(minutes=10))
     assert len(_cases(db, her)) == 2
+
+
+# --- Round 3 R3-6: the Setup test call with nobody on call ------------------
+
+def test_the_setup_test_call_with_no_nurse_on_call_alerts_nobody(client, db, monkeypatch):
+    """With an empty roster, pressing 9 on the test call went straight to the
+    last fallback and texted a worker about 'a caller on the hotline'."""
+    from app import services
+    from app.telephony import service as tel
+    monkeypatch.setattr(services, "on_call_nurses", lambda _db, _patient: [])
+    session, _ = tel.start_call(db, phone="+233241234598", purpose="outreach",
+                                language="english")
+    db.commit()
+    since = len(_texts(db, 0))
+    _press(client, session.id, "+233241234598")
+    _press(client, session.id, "+233241234598", "9")
+    _press(client, session.id, "+233241234598", active="0")
+    assert not any("hotline" in t for t in _texts(db, since)), _texts(db, since)

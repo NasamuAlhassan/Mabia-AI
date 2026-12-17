@@ -600,7 +600,8 @@ def terminal_fallback(db: Session, session: CallSession) -> str:
         _alert_cho(db, patient,
                    "{} rang the hotline again and no nurse answered. "
                    "Call her: {}".format(patient.name, patient.phone))
-    else:
+    elif session.purpose == "hotline":
+        # Not the Setup test call: no patient, not the hotline, nobody to tell.
         _alert_any_cho(db, "A caller could not reach a nurse on the hotline. "
                            "Number: {}".format(session.phone))
     return prompts.line("nurse_unavailable")

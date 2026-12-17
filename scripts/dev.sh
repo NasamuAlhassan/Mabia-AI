@@ -3,12 +3,18 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# A venv keeps its programs in bin/ on Linux and macOS and in Scripts/ on Windows.
+# The first Python that runs: on Windows "python3" may be a Store placeholder.
+pick_python() { for c in python3 python; do "$c" -c '' >/dev/null 2>&1 && { echo "$c"; return; }; done; echo "no working python found" >&2; exit 1; }
+bin_of() { if [ -d backend/.venv/bin ]; then echo backend/.venv/bin; else echo backend/.venv/Scripts; fi; }
+
 if [ ! -d backend/.venv ]; then
   echo "Creating the Python environment..."
-  python3 -m venv backend/.venv
-  backend/.venv/bin/pip install -q --upgrade pip
-  backend/.venv/bin/pip install -q -r backend/requirements.txt
+  "$(pick_python)" -m venv backend/.venv
+  "$(bin_of)/python" -m pip install -q --upgrade pip
+  "$(bin_of)/python" -m pip install -q -r backend/requirements.txt
 fi
+bin="$(cd "$(bin_of)" && pwd)"
 
 if [ ! -d frontend/node_modules ]; then
   echo "Installing web dependencies..."
@@ -21,6 +27,6 @@ echo "Sign in with +233200000001 / 1234"
 echo
 
 trap 'kill 0' EXIT
-(cd backend && .venv/bin/uvicorn app.main:app --reload --port 8000) &
+(cd backend && "$bin/python" -m uvicorn app.main:app --reload --port 8000) &
 (cd frontend && npm run dev) &
 wait

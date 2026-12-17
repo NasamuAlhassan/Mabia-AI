@@ -6,8 +6,14 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 
 cd "$root/backend"
-[ -d .venv ] || { python3 -m venv .venv; .venv/bin/pip install -q -r requirements.txt; }
-.venv/bin/python -m pytest tests/ -q
+# A venv keeps its programs in bin/ on Linux and macOS and in Scripts/ on Windows.
+# The first Python that runs: on Windows "python3" may be a Store placeholder.
+pick_python() { for c in python3 python; do "$c" -c '' >/dev/null 2>&1 && { echo "$c"; return; }; done; echo "no working python found" >&2; exit 1; }
+py="$(pick_python)"
+[ -d .venv ] || { "$py" -m venv .venv; fresh=1; }
+bin=.venv/bin; [ -d "$bin" ] || bin=.venv/Scripts
+[ -z "${fresh:-}" ] || "$bin/python" -m pip install -q -r requirements.txt
+"$bin/python" -m pytest tests/ -q
 
 cd "$root/frontend"
 if command -v node >/dev/null 2>&1; then

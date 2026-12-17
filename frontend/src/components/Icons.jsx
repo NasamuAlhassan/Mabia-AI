@@ -39,6 +39,8 @@ export const Circle = (p) => <S {...p}><circle cx="12" cy="12" r="9" /><path d="
 export const Help = (p) => <S {...p}><circle cx="12" cy="12" r="9" /><path d="M9.5 9.5a2.6 2.6 0 0 1 5 .9c0 1.7-2.5 2.1-2.5 3.6M12 17.5h.01" /></S>
 export const Info = (p) => <S {...p}><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></S>
 export const Download = (p) => <S {...p} size={p.size || 16}><path d="M12 3v12M7.5 10.5 12 15l4.5-4.5" /><path d="M4 20h16" /></S>
+export const Grid = (p) => <S {...p} size={p.size || 16}><rect x="3.5" y="3.5" width="7" height="7" rx="1.5" /><rect x="13.5" y="3.5" width="7" height="7" rx="1.5" /><rect x="3.5" y="13.5" width="7" height="7" rx="1.5" /><rect x="13.5" y="13.5" width="7" height="7" rx="1.5" /></S>
+export const List = (p) => <S {...p} size={p.size || 16}><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01" /></S>
 export const Logo = ({ size = 34 }) => (
   <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden="true">
     <path d="M16 3 5 7.2v7.6c0 6.9 4.6 12.4 11 14.2 6.4-1.8 11-7.3 11-14.2V7.2z"

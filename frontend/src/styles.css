@@ -1314,3 +1314,107 @@ tr.empty-row, tr.empty-row:hover { background: none; }
 :root[data-sun="on"] .chip.risk-red:not([aria-pressed="true"]) .chip-n { color: #8A0000; }
 :root[data-sun="on"] .menu-panel, :root[data-sun="on"] .toast { border: 1px solid #000; }
 .hold-hint { white-space: nowrap; }
+
+
+/* ========================================================== cards, properly
+ *
+ * One card grammar for every list of people or things: a tile with a status
+ * stripe, a title row, a line of why, a row of facts, and a foot of actions.
+ * The whole tile opens its subject (a stretched link, so there is one tab stop
+ * and one large target); the buttons in the foot sit above that link. */
+
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
+.cards.compact { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; }
+.card + .cards { margin-top: 16px; }
+.pager.outside { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 4px 0; }
+.pager.card-foot { display: flex; align-items: center; justify-content: space-between; text-align: left; }
+
+.tile {
+  --accent: transparent;
+  position: relative; display: flex; flex-direction: column; gap: 12px;
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+  box-shadow: var(--sh-sm); padding: 18px 18px 14px 22px;
+  transition: transform .16s ease, box-shadow .16s ease, border-color .16s ease;
+}
+.tile::before {
+  content: ""; position: absolute; left: 0; top: 14px; bottom: 14px; width: 5px;
+  border-radius: 0 5px 5px 0; background: var(--accent);
+}
+.tile.risk-red   { --accent: var(--emergency); }
+.tile.risk-amber { --accent: var(--ochre); }
+.tile.risk-green { --accent: var(--low); }
+.tile.linked { cursor: pointer; }
+.tile.linked:hover { transform: translateY(-2px); box-shadow: var(--sh-md); border-color: var(--line-strong); }
+.tile.linked:active { transform: translateY(0) scale(.992); box-shadow: var(--sh-sm); }
+
+/* The stretched link: the title is the link, its hit area is the whole tile. */
+.stretch { color: inherit; text-decoration: none; }
+.stretch::after { content: ""; position: absolute; inset: 0; border-radius: var(--radius); }
+.stretch:focus-visible { outline: none; }
+.stretch:focus-visible::after { outline: 3px solid var(--rail-900); outline-offset: 3px; }
+
+.tile-top { display: flex; align-items: center; gap: 12px; }
+.tile-title { flex: 1; min-width: 0; }
+.tile h3 { margin: 0; font-size: 16.5px; line-height: 1.25; letter-spacing: -.005em; }
+.tile .meta { font-size: 13px; color: var(--muted); margin-top: 1px; }
+.tile .avatar { width: 42px; height: 42px; flex: 0 0 42px; font-size: 14px; }
+.avatar.tone-red { background: var(--emergency-tint); color: var(--emergency-700); }
+.avatar.tone-amber { background: var(--medium-bg); color: var(--medium); }
+.avatar.tone-green { background: var(--green-tint); color: var(--green-ink); }
+.tile-reason { margin: 0; font-size: 14.5px; color: var(--ink-2); line-height: 1.4; min-height: 2.8em; }
+
+.kv { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; padding-top: 12px; border-top: 1px solid var(--line-soft); }
+.kv dt { font-size: 11.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.kv dd { margin: 2px 0 0; font-weight: 700; font-size: 14.5px; font-variant-numeric: tabular-nums; }
+
+.tile-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; position: relative; z-index: 1; margin-top: auto; }
+.tile-act { min-height: 38px; }
+a.btn.primary { background: var(--green); border-color: var(--green); color: #fff; }
+a.btn.primary:hover { background: var(--green-700); }
+.tile-go { display: inline-flex; align-items: center; gap: 2px; font-size: 13.5px; font-weight: 700; color: var(--green-ink); transition: transform .16s ease; }
+.tile.linked:hover .tile-go { transform: translateX(3px); }
+
+/* A schedule row as a card: the date leads, because the date is the question. */
+.row-tile { flex-direction: row; align-items: center; gap: 14px; padding: 14px 16px 14px 20px; }
+.datechip {
+  flex: 0 0 56px; height: 60px; border-radius: 14px; background: var(--sunk); color: var(--ink-2);
+  display: grid; place-content: center; text-align: center; line-height: 1.1;
+}
+.datechip b { font-family: var(--font-display); font-weight: 400; font-size: 25px; letter-spacing: -.02em; }
+.datechip span { font-size: 10.5px; font-weight: 700; letter-spacing: .1em; }
+.datechip.late { background: var(--medium-bg); color: var(--medium); }
+.due { font-size: 13px; font-weight: 600; margin-top: 3px; }
+.due.late { color: var(--medium); }
+.tile-side { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.pips { display: inline-flex; gap: 4px; }
+.pips i { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--line-strong); }
+.pips i.on { background: var(--medium); border-color: var(--medium); }
+
+/* A driver: a person and a vehicle, and whether he picks up. */
+.tile.driver::before { display: none; }
+.tile.driver { padding-left: 18px; }
+.tile.driver.retired { background: var(--sunk); box-shadow: none; }
+.tile.driver.retired h3, .tile.driver.retired .avatar { opacity: .65; }
+.meter { display: grid; gap: 6px; }
+.meter-top { display: flex; justify-content: space-between; font-size: 13px; }
+.meter .funnel-track { height: 8px; }
+
+@media (max-width: 560px) {
+  .cards, .cards.compact { grid-template-columns: 1fr; gap: 12px; }
+  .row-tile { padding-right: 14px; }
+  .tile-reason { min-height: 0; }
+  .card-body .cards.compact { margin: 0; }
+}
+
+/* The cards / list switch. */
+.filterbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; flex-wrap: wrap; }
+.filterbar .chips { margin: 0 !important; }
+.card-body > .filterbar > .chips.filters { margin-top: 0; }
+.viewtoggle { display: inline-flex; padding: 3px; gap: 2px; background: var(--sunk); border-radius: var(--pill); }
+.viewtoggle button { border: 0; background: none; min-height: 36px; width: 40px; padding: 0; color: var(--ink-2); }
+.viewtoggle button[aria-pressed="true"] { background: var(--card); box-shadow: var(--sh-sm); color: var(--ink); }
+
+:root[data-sun="on"] .tile, :root[data-sun="on"] .tile.linked:hover { border-color: #000; }
+:root[data-sun="on"] .tile::before { background: #000; }
+:root[data-sun="on"] .datechip, :root[data-sun="on"] .datechip.late { background: #fff; border: 1.5px solid #000; color: #000; }
+@media (prefers-reduced-motion: reduce) { .tile, .tile-go { transition: none; } .tile.linked:hover { transform: none; } }

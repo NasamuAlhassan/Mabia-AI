@@ -70,6 +70,22 @@ def _audio_url(base_url: str, language: str, key: str) -> Optional[str]:
     return None
 
 
+def _held_back(db, language: str, key: str) -> bool:
+    """Is the clip on disk one a model made from wording nobody has reviewed?
+
+    Checked here, where a call chooses between <Play> and <Say>, and not in
+    _audio_url: that function answers "is there a file", and the file is the
+    same whether or not it is fit to play.
+    """
+    if db is None:
+        return False
+    from ..language.pipeline import audio_is_held_back
+    from ..models import Phrase
+    phrase = (db.query(Phrase)
+                .filter(Phrase.language == language, Phrase.key == key).first())
+    return audio_is_held_back(phrase)
+
+
 def say_or_play(db, base_url: str, language: str, key: Optional[str],
                 text: str) -> str:
     """One utterance: her recorded clip if there is one, else English.
@@ -87,6 +103,8 @@ def say_or_play(db, base_url: str, language: str, key: Optional[str],
     """
     if key:
         url = _audio_url(base_url or "", language, key)
+        if url and _held_back(db, language, key):
+            url = None
         if url:
             return '<Play url="{}"/>'.format(escape(url, {'"': "&quot;"}))
     return "<Say>{}</Say>".format(escape(text))

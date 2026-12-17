@@ -99,6 +99,7 @@ def edit(phrase_id: str, body: EditIn, db: Session = Depends(get_db),
     phrase = db.get(Phrase, phrase_id)
     if not phrase:
         raise HTTPException(404, "No such phrase")
+    previous = (phrase.translated_text or "").strip()
     phrase.translated_text = body.translated_text.strip()
     phrase.provider = "manual"
     phrase.error = None
@@ -116,7 +117,12 @@ def edit(phrase_id: str, body: EditIn, db: Session = Depends(get_db),
     # catalogue sync re-adopted the file as "shipped". That is the bug the
     # pipeline fixed for stale translations and this sibling endpoint kept.
     # mms_tts was not covered at all.
-    if phrase.audio_source in pipeline.SYNTHESISED_SOURCES:
+    #
+    # Only when the wording actually changed. Approving a translation as it
+    # stands used to throw its clip away too, so every sign-off meant
+    # regenerating audio that was already right.
+    if (phrase.audio_source in pipeline.SYNTHESISED_SOURCES
+            and phrase.translated_text != previous):
         pipeline._retire_audio(phrase)
         phrase.audio_path = None
         phrase.audio_source = None

@@ -80,6 +80,39 @@ MAX_SPOKEN_CHARS = 100
 SYNTHESISED_SOURCES = ("khaya_tts", "mms_tts", "tekyerema_tts")
 GENERATED_SOURCES = SYNTHESISED_SOURCES + ("shipped",)
 
+
+def allow_unreviewed_audio() -> bool:
+    """The escape hatch for a demo or a test bench, off by default.
+
+    With it on, machine-made clips play on calls before anyone has read the
+    wording. That is fine on a laptop in front of the team and wrong on a line
+    to a pregnant woman, which is why it is an environment variable somebody
+    has to set on purpose and not a button.
+    """
+    import os
+    return os.getenv("ALLOW_UNREVIEWED_AUDIO", "").strip().lower() in (
+        "1", "true", "yes", "on")
+
+
+def audio_is_held_back(phrase) -> bool:
+    """A clip a model made from wording nobody has read yet.
+
+    A call plays English instead until a person reviews the line. Better honest
+    English than confident Twi that left a word untranslated -- the same rule
+    F2M's translator applies, for the same reason. A human recording is never
+    held back, and neither is a clip that shipped in the repository: those
+    arrived by a person's hand, and holding them would silence the recordings
+    this system already has.
+
+    This gates the WORDING. A reviewer who approves the text has not listened
+    to how a voice model says it; that is still worth a listen.
+    """
+    if phrase is None or not phrase.audio_path:
+        return False
+    if phrase.audio_source not in SYNTHESISED_SOURCES:
+        return False
+    return phrase.status != "reviewed" and not allow_unreviewed_audio()
+
 # Languages a translation service has a model for. Khaya covers dagbani, kusaal,
 # frafra, twi and ewe; our own Space covers dagbani, kusaal, twi, ewe and hausa.
 # Which of them can actually be reached right now depends on what is configured
@@ -570,6 +603,15 @@ def status(db: Session, language: str) -> Dict:
         "recorded_by_human": recorded,
         "synthesised": with_audio - recorded,
         "needs_recording": total - with_audio,
+        # Clips that exist but will not play yet because nobody has reviewed the
+        # wording. They are in with_audio and in core_coverage; they are not in
+        # core_playable_coverage, which is the number a caller actually hears.
+        "held_back": sum(1 for p in rows if audio_is_held_back(p)),
+        "core_held_back": sum(1 for p in core if audio_is_held_back(p)),
+        "core_playable_coverage": (round(100.0 * sum(
+            1 for p in core if p.audio_path and not audio_is_held_back(p))
+            / len(core), 1) if core else 0.0),
+        "allow_unreviewed_audio": allow_unreviewed_audio(),
         # SPEAKABLE says a model exists somewhere; routes says one is reachable.
         "can_translate": bool(translation_routes(language)),
         "note": khaya.UNSUPPORTED_NOTE if language in RECORD_ONLY else None,

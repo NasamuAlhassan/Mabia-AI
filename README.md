@@ -149,6 +149,8 @@ The Space is opt-in (`TEKYEREMA_URL`), so a laptop or a test run never reaches o
 
 A service being ours does not make its output right. A probe left an English word in a Twi sentence. Everything it returns goes through the same validation as Khaya's, and a speaker still has to read it before it is trusted with a patient.
 
+**That last sentence is enforced, not hoped for.** A clip that Tɛkyerɛma, Khaya or MMS generated is *held back* on calls until a person has marked its wording reviewed on the Voice screen; until then the caller hears plain English, which is the same fallback she gets for any line with no recording. Human recordings and the clips shipped in the repository are never held. The Voice status reports `held_back`, and `core_playable_coverage` — the share of the spine of every call that a caller actually hears in her language — which is the number to quote, not `core_coverage`. Approving a translation as it stands keeps its clip; changing the wording retires it. Two limits: review covers the *wording*, and a reviewer who approves text has not listened to how a voice model says it; and `ALLOW_UNREVIEWED_AUDIO=1` turns the gate off for a laptop demo, so it must never be set on a deployment that takes real calls. The rule is borrowed from the sister project F2M, where an unreviewed catalog resolves to English on every farmer-facing surface.
+
 ---
 
 ## The problem

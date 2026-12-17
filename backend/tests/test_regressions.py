@@ -1896,7 +1896,9 @@ def test_correcting_a_translation_takes_the_old_clip_out_of_service(client, db, 
         assert ivr._audio_url("", "kusaal", "no_answer")
 
         r = client.put("/api/language/phrases/{}".format(phrase.id), headers=auth,
-                       json={"translated_text": "A corrected wording."})
+                       # A different correction each pass: re-sending the same
+                       # words is an approval, which keeps its clip.
+                       json={"translated_text": "A corrected wording, {}.".format(source)})
         assert r.status_code == 200
         db.expire_all()
         assert ivr._audio_url("", "kusaal", "no_answer") is None, \

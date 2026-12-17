@@ -210,39 +210,25 @@ function Roster({ drivers, onChange }) {
   places.sort((a, b) => a.name.localeCompare(b.name))
 
   return places.map(place => (
-    <div className="card" key={place.name}>
+    <section className="card" key={place.name} aria-label={`Drivers in ${place.name}`}>
       <div className="card-head">
         <I.Pin size={17} />
         <h2>{place.name}</h2>
+        <span className="spacer" />
+        <span className="count-badge quiet">{place.drivers.length}</span>
       </div>
-      <table className="table roster">
-        {/* Fixed, so the columns line up between one community's card and the
-            next. Auto layout sized each table to its own longest name and the
-            roster read as three unrelated tables stacked up. */}
-        <colgroup>
-          <col /><col style={{ width: '15%' }} /><col style={{ width: '13%' }} />
-          <col style={{ width: '20%' }} /><col style={{ width: '15%' }} />
-        </colgroup>
-        <thead>
-          <tr>
-            <th>Driver</th>
-            <th>Vehicle</th>
-            <th>Answers</th>
-            <th>Call</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
+      <div className="card-body">
+        <div className="cards compact drivers">
           {place.drivers.map(d => (
-            <DriverRow key={d.id} driver={d} onChange={onChange} />
+            <DriverCard key={d.id} driver={d} onChange={onChange} />
           ))}
-        </tbody>
-      </table>
-    </div>
+        </div>
+      </div>
+    </section>
   ))
 }
 
-function DriverRow({ driver, onChange }) {
+function DriverCard({ driver, onChange }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
 
@@ -258,60 +244,57 @@ function DriverRow({ driver, onChange }) {
     }
   }
 
+  const rate = driver.response_rate
   return (
-    <>
-      <tr className={driver.available ? '' : 'retired'}>
-        <td>
-          <div className="who">{driver.name}</div>
-          <div className="sub">
-            {driver.source === 'care_circle'
-              ? 'Named by a household'
-              : 'Registered with the programme'}
-            {driver.named_by_households > 0 &&
-              ` · named by ${driver.named_by_households}`}
+    <article className={`tile driver ${driver.available ? '' : 'retired'}`}>
+      <div className="tile-top">
+        <span className="avatar tone-green" aria-hidden="true">
+          {driver.name.split(' ').filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase()}
+        </span>
+        <div className="tile-title">
+          <h3>{driver.name}</h3>
+          <div className="meta">
+            {VEHICLE_LABEL[driver.vehicle_type] || driver.vehicle_type}
+            {!driver.carries_a_patient && ' · cannot carry a patient'}
           </div>
-        </td>
-        <td>
-          {VEHICLE_LABEL[driver.vehicle_type] || driver.vehicle_type}
-          {!driver.carries_a_patient && (
-            <div className="sub">Cannot carry a patient</div>
-          )}
-        </td>
-        <td>
-          {/* Not a rate for a man nobody has rung. The cascade ranks him
-              mid-table; the screen must not print that as if it were measured. */}
-          {driver.response_rate === null ? (
-            <span className="muted tiny">Never rung</span>
-          ) : (
-            <>
-              {Math.round(driver.response_rate * 100)}%
-              <div className="sub">{driver.accepted_count} of {driver.offered_count}</div>
-            </>
-          )}
-        </td>
-        <td>
-          {/* On a handset this dials him. That is the whole point of the
-              column: the number is not a record, it is the vehicle. */}
-          <a href={`tel:${driver.phone}`} className="callnum">
-            <I.Phone size={15} /> {phone(driver.phone)}
-          </a>
-        </td>
-        <td style={{ textAlign: 'right' }}>
-          {driver.on_run ? (
-            <span className="pill critical">On a run</span>
-          ) : (
-            <button className="quiet small" onClick={toggle} disabled={busy}>
-              {driver.available ? 'Take off duty' : 'Put back on duty'}
-            </button>
-          )}
-        </td>
-      </tr>
-      {error && (
-        <tr><td colSpan={5}>
-          <div className="notice bad">{error}</div>
-        </td></tr>
-      )}
-    </>
+        </div>
+        {driver.on_run
+          ? <span className="pill critical">On a run</span>
+          : !driver.available && <span className="pill plain">Off duty</span>}
+      </div>
+
+      {/* Not a rate for a man nobody has rung. The cascade ranks him mid-table;
+          the screen must not print that as if it were measured. */}
+      <div className="meter">
+        <div className="meter-top">
+          <span>Answers calls</span>
+          {rate === null
+            ? <span className="muted">Never rung</span>
+            : <span><b>{Math.round(rate * 100)}%</b> <span className="muted">· {driver.accepted_count} of {driver.offered_count}</span></span>}
+        </div>
+        <div className="funnel-track" aria-hidden="true">
+          <div className="funnel-bar" style={{ width: `${rate === null ? 0 : Math.round(rate * 100)}%` }} />
+        </div>
+      </div>
+
+      <div className="meta">
+        {driver.source === 'care_circle' ? 'Named by a household' : 'Registered with the programme'}
+        {driver.named_by_households > 0 && ` · named by ${driver.named_by_households}`}
+      </div>
+
+      <div className="tile-foot">
+        {/* On a handset this dials him. The number is not a record, it is the vehicle. */}
+        <a href={`tel:${driver.phone}`} className="btn small tile-act primary">
+          <I.Phone size={15} /> {phone(driver.phone)}
+        </a>
+        {!driver.on_run && (
+          <button className="quiet small" onClick={toggle} disabled={busy}>
+            {driver.available ? 'Take off duty' : 'Put back on duty'}
+          </button>
+        )}
+      </div>
+      {error && <div className="notice bad" style={{ margin: 0 }}>{error}</div>}
+    </article>
   )
 }
 

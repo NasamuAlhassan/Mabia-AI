@@ -427,3 +427,92 @@ def test_the_frontend_language_list_cannot_drift_from_the_backend_list():
     # Everything but English is a language the Voice workbench manages.
     assert sorted(k for k in keys if k != "english") == sorted(
         pipeline.ALL_LANGUAGES)
+
+
+# ------------------------- machine-made audio is held until the wording is read
+
+
+def _kusaal_clip(db, source, status):
+    """A clip for one real catalogue line, in a chosen state."""
+    from app.language import pipeline
+    from app.models import Phrase
+    from tests.conftest import wav
+    pipeline.sync_catalogue(db, "kusaal")
+    phrase = (db.query(Phrase).filter(
+        Phrase.language == "kusaal", Phrase.key == "no_answer").first())
+    pipeline.write_audio(db, phrase, wav(), source=source)
+    phrase.status = status
+    db.commit()
+    return phrase
+
+
+def _what_a_caller_gets(db):
+    from app.telephony import ivr
+    return ivr.say_or_play(db, "", "kusaal", "no_answer", "We could not reach you.")
+
+
+@pytest.mark.parametrize("source", ["khaya_tts", "mms_tts", "tekyerema_tts"])
+def test_a_machine_clip_of_unreviewed_wording_does_not_play(db, monkeypatch, source):
+    """A caller hears honest English, not a model's guess at her language."""
+    monkeypatch.delenv("ALLOW_UNREVIEWED_AUDIO", raising=False)
+    _kusaal_clip(db, source, "translated")
+    out = _what_a_caller_gets(db)
+    assert out.startswith("<Say>") and "<Play" not in out
+
+
+@pytest.mark.parametrize("source", ["khaya_tts", "mms_tts", "tekyerema_tts"])
+def test_the_same_clip_plays_once_a_person_has_reviewed_the_wording(db, source):
+    _kusaal_clip(db, source, "reviewed")
+    assert "<Play" in _what_a_caller_gets(db)
+
+
+@pytest.mark.parametrize("source", ["recorded", "shipped"])
+def test_a_human_recording_is_never_held_back(db, monkeypatch, source):
+    """The gate must not silence the recordings this system already has."""
+    monkeypatch.delenv("ALLOW_UNREVIEWED_AUDIO", raising=False)
+    _kusaal_clip(db, source, "translated")
+    assert "<Play" in _what_a_caller_gets(db)
+
+
+def test_the_demo_escape_hatch_is_off_unless_somebody_sets_it(db, monkeypatch):
+    monkeypatch.delenv("ALLOW_UNREVIEWED_AUDIO", raising=False)
+    _kusaal_clip(db, "tekyerema_tts", "translated")
+    assert "<Say>" in _what_a_caller_gets(db)
+    monkeypatch.setenv("ALLOW_UNREVIEWED_AUDIO", "1")
+    assert "<Play" in _what_a_caller_gets(db)
+
+
+def test_the_status_says_how_many_clips_are_held_back(db, monkeypatch):
+    from app.language import pipeline
+    monkeypatch.delenv("ALLOW_UNREVIEWED_AUDIO", raising=False)
+    _kusaal_clip(db, "tekyerema_tts", "translated")
+    status = pipeline.status(db, "kusaal")
+    assert status["held_back"] >= 1
+    assert status["core_playable_coverage"] <= status["core_coverage"]
+    _kusaal_clip(db, "tekyerema_tts", "reviewed")
+    assert pipeline.status(db, "kusaal")["held_back"] == status["held_back"] - 1
+
+
+def test_approving_a_translation_as_it_stands_keeps_its_clip(db, client, auth, monkeypatch):
+    """Sign-off used to discard audio that was already right."""
+    monkeypatch.delenv("ALLOW_UNREVIEWED_AUDIO", raising=False)
+    phrase = _kusaal_clip(db, "tekyerema_tts", "translated")
+    phrase.translated_text = "Ba ti ka."
+    db.commit()
+    r = client.put("/api/language/phrases/{}".format(phrase.id), headers=auth,
+                   json={"translated_text": "Ba ti ka.", "reviewed": True})
+    assert r.status_code == 200
+    db.expire_all()
+    assert phrase.audio_path, "approving unchanged wording threw the clip away"
+    assert "<Play" in _what_a_caller_gets(db)
+
+
+def test_correcting_the_wording_still_retires_the_old_clip(db, client, auth):
+    phrase = _kusaal_clip(db, "tekyerema_tts", "translated")
+    phrase.translated_text = "Ba ti ka."
+    db.commit()
+    r = client.put("/api/language/phrases/{}".format(phrase.id), headers=auth,
+                   json={"translated_text": "A corrected wording.", "reviewed": True})
+    assert r.status_code == 200
+    db.expire_all()
+    assert not phrase.audio_path

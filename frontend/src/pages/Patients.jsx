@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useData, Failed, Skeleton } from '../lib/data'
 import { reasonLabel } from './Dashboard'
+import PatientCard from '../components/PatientCard'
 import * as I from '../components/Icons'
 
 // Everyone on this worker's list, sorted by who needs her most.
@@ -16,7 +17,8 @@ const STATUS = { red: 'critical', amber: 'active', green: 'stable' }
 const STATUS_WORD = { red: 'Critical', amber: 'Active', green: 'Stable' }
 const ORDER = { red: 0, amber: 1, green: 2 }
 
-const PAGE = 10
+const PAGE = { cards: 9, list: 10 }
+const VIEW_KEY = 'mabia.patientsView'
 
 export default function Patients() {
   const navigate = useNavigate()
@@ -24,6 +26,9 @@ export default function Patients() {
   const [query, setQuery] = useState('')
   const [level, setLevel] = useState('all')
   const [page, setPage] = useState(0)
+  const [view, setViewState] = useState(
+    () => (localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'cards'))
+  const setView = (v) => { setViewState(v); localStorage.setItem(VIEW_KEY, v); setPage(0) }
 
   const rows = useMemo(() => {
     const all = (list.data?.patients || []).slice()
@@ -47,9 +52,10 @@ export default function Patients() {
     ['amber', 'Medium', count('amber')], ['green', 'Low', count('green')],
   ]
 
-  const pages = Math.max(1, Math.ceil(rows.length / PAGE))
+  const size = PAGE[view]
+  const pages = Math.max(1, Math.ceil(rows.length / size))
   const here = Math.min(page, pages - 1)
-  const shown = rows.slice(here * PAGE, here * PAGE + PAGE)
+  const shown = rows.slice(here * size, here * size + size)
 
   return (
     <>
@@ -72,6 +78,7 @@ export default function Patients() {
               <I.AddPerson size={16} /> Add patient
             </button>
           </div>
+          <div className="filterbar">
           <div className="chips filters" role="group" aria-label="Filter by risk level">
             {levels.map(([key, label, n]) => (
               <button key={key} type="button" className={`chip risk-${key}`}
@@ -81,8 +88,30 @@ export default function Patients() {
               </button>
             ))}
           </div>
+          <div className="viewtoggle" role="group" aria-label="How to show patients">
+            <button type="button" aria-pressed={view === 'cards'} onClick={() => setView('cards')}
+                    aria-label="Cards" title="Cards"><I.Grid size={16} /></button>
+            <button type="button" aria-pressed={view === 'list'} onClick={() => setView('list')}
+                    aria-label="List" title="List"><I.List size={16} /></button>
+          </div>
+          </div>
         </div>
+      </div>
 
+      {view === 'cards' ? (
+        <>
+          {shown.length > 0 ? (
+            <div className="cards" aria-live="polite">
+              {shown.map(p => <PatientCard key={p.id} p={p} />)}
+            </div>
+          ) : (
+            <div className="card"><NoMatch query={query} onClear={() => { setQuery(''); setLevel('all'); setPage(0) }} /></div>
+          )}
+          <Pager rows={rows.length} here={here} size={size} shown={shown.length}
+                 pages={pages} setPage={setPage} />
+        </>
+      ) : (
+      <div className="card">
         <div className="tablewrap">
           <table className="table">
             <thead>
@@ -135,38 +164,50 @@ export default function Patients() {
               ))}
               {shown.length === 0 && (
                 <tr className="empty-row"><td colSpan={7}>
-                  <div className="empty" style={{ padding: '28px 12px' }}>
-                    <span className="empty-ic"><I.Search size={18} /></span>
-                    <div className="big">Nobody matches that</div>
-                    <div className="muted">
-                      {query ? `Nothing for “${query.trim()}”.` : 'Nobody is at that risk level.'}
-                    </div>
-                    <button className="small" style={{ marginTop: 12 }}
-                            onClick={() => { setQuery(''); setLevel('all'); setPage(0) }}>
-                      Clear search and filters
-                    </button>
-                  </div>
+                  <NoMatch query={query} onClear={() => { setQuery(''); setLevel('all'); setPage(0) }} />
                 </td></tr>
               )}
             </tbody>
           </table>
         </div>
 
-        <div className="card-foot" style={{ display: 'flex', alignItems: 'center' }}>
-          <span className="muted tiny">
-            {rows.length === 0 ? 'No patients'
-              : `Showing ${here * PAGE + 1} to ${here * PAGE + shown.length} of ${rows.length}`}
-          </span>
-          <span className="spacer" style={{ flex: 1 }} />
-          <span className="row" style={{ gap: 6 }}>
-            <button className="small" disabled={here === 0}
-                    onClick={() => setPage(here - 1)} aria-label="Previous page">‹</button>
-            <span className="tiny muted">{here + 1} / {pages}</span>
-            <button className="small" disabled={here + 1 >= pages}
-                    onClick={() => setPage(here + 1)} aria-label="Next page">›</button>
-          </span>
-        </div>
+        <Pager inside rows={rows.length} here={here} size={size} shown={shown.length}
+               pages={pages} setPage={setPage} />
       </div>
+      )}
     </>
+  )
+}
+
+function NoMatch({ query, onClear }) {
+  return (
+    <div className="empty" style={{ padding: '28px 12px' }}>
+      <span className="empty-ic"><I.Search size={18} /></span>
+      <div className="big">Nobody matches that</div>
+      <div className="muted">
+        {query ? `Nothing for “${query.trim()}”.` : 'Nobody is at that risk level.'}
+      </div>
+      <button className="small" style={{ marginTop: 12 }} onClick={onClear}>
+        Clear search and filters
+      </button>
+    </div>
+  )
+}
+
+function Pager({ rows, here, size, shown, pages, setPage, inside = false }) {
+  if (rows === 0) return null
+  return (
+    <div className={inside ? 'card-foot pager' : 'pager outside'}>
+      <span className="muted tiny">
+        Showing {here * size + 1} to {here * size + shown} of {rows}
+      </span>
+      <span className="row" style={{ gap: 6 }}>
+        <button className="small" disabled={here === 0}
+                onClick={() => setPage(here - 1)} aria-label="Previous page">‹</button>
+        <span className="tiny muted">{here + 1} / {pages}</span>
+        <button className="small" disabled={here + 1 >= pages}
+                onClick={() => setPage(here + 1)} aria-label="Next page">›</button>
+      </span>
+    </div>
   )
 }

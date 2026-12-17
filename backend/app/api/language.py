@@ -204,6 +204,10 @@ def preview(text: str, language: str, db: Session = Depends(get_db),
     routes = pipeline.translation_routes(language)
     if not routes:
         return {"ok": False, "error": khaya.UNSUPPORTED_NOTE}
+    # Nothing here writes. End the transaction the sign-in check opened, so
+    # the connection goes back to the pool before a minutes-long wait on a
+    # Space waking up; fifteen held connections left none for the call webhook.
+    db.commit()
     # First route that answers, in the same order the pipeline uses.
     result = None
     for route in routes:

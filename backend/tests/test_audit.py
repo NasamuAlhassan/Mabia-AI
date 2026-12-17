@@ -888,3 +888,26 @@ def test_a_worker_can_still_record_a_delivery(client, db, auth):
         "event_id": "ra7-delivered", "patient_id": her, "event_type": "delivered",
         "payload": {}, "occurred_at": dt.datetime.utcnow().isoformat()}]})
     assert r.json()["accepted"] == 1, r.json()
+
+
+# --- LANG-2: no database connection held while a third party answers -------
+
+def test_a_preview_does_not_hold_the_database_while_it_waits(client, db, auth, monkeypatch):
+    """A Space waking up takes minutes. Each preview kept its connection
+    through the wait, and fifteen of them emptied the pool: the voice webhook
+    then failed with a 500."""
+    from app.language import khaya, tekyerema
+    from app.language.khaya import LanguageResult
+    held = []
+
+    def translate(text, language):
+        held.append(db.in_transaction())
+        return LanguageResult(True, text="translated", provider="tekyerema")
+
+    monkeypatch.setattr(tekyerema, "configured", lambda: True)
+    monkeypatch.setattr(tekyerema, "translate", translate)
+    monkeypatch.setattr(khaya, "configured", lambda: False)
+    r = client.post("/api/language/preview", headers=auth,
+                    params={"text": "hello", "language": "twi"})
+    assert r.status_code == 200, r.text
+    assert held == [False], held

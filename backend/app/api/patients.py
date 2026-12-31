@@ -1,6 +1,6 @@
 """Enrolment and the patient record."""
 import datetime as dt
-from typing import Literal, List, Optional
+from typing import Annotated, Literal, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, ValidationInfo, field_validator
@@ -24,7 +24,11 @@ class EnrolIn(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     phone: str = Field(min_length=7, max_length=20)
     secondary_phone: Optional[str] = Field(default=None, max_length=20)
-    language: str = "dagbani"
+    # Not checked against the list of languages, on purpose: enrolments also
+    # arrive from a queue filled offline, and refusing one over this field
+    # would lose a woman. An unknown value is simply a language with no clips,
+    # and her calls are spoken in English.
+    language: str = Field(default="dagbani", max_length=40)
     community: str = Field(max_length=80)
     # Required, with no default. Her region decides which calendar and which
     # foods her advice comes from, and a silent default meant a household in
@@ -37,7 +41,8 @@ class EnrolIn(BaseModel):
     # poorest one -- so a typo quietly narrowed her food advice to whatever is
     # free, with nothing anywhere reporting a problem.
     affordability: Literal["low", "medium", "high"] = "low"
-    taboos: List[str] = []
+    taboos: List[Annotated[str, Field(max_length=60)]] = Field(
+        default=[], max_length=40)
     # Geography, collected rather than inferred. The risk engine shortens the
     # follow-up window for a symptom that could worsen when she is far from
     # care; without these fields that rule is dead code, which is exactly what
@@ -47,12 +52,14 @@ class EnrolIn(BaseModel):
     # road passable, which understates risk on exactly the households this
     # exists to find.
     road_condition: Optional[Literal["good", "fair", "poor"]] = None
-    secondary_name: Optional[str] = None
+    secondary_name: Optional[str] = Field(default=None, max_length=120)
     consent: bool = False
-    facility_id: Optional[str] = None
-    danger_signs: List[str] = []
-    event_id: Optional[str] = None      # client-generated: makes retries safe
-    device_id: str = "web"
+    facility_id: Optional[str] = Field(default=None, max_length=64)
+    danger_signs: List[Annotated[str, Field(max_length=60)]] = Field(
+        default=[], max_length=20)
+    # client-generated: makes retries safe
+    event_id: Optional[str] = Field(default=None, max_length=64)
+    device_id: str = Field(default="web", max_length=64)
 
     @field_validator("region")
     @classmethod
@@ -193,15 +200,17 @@ def detail(patient_id: str, db: Session = Depends(get_db),
 
 
 class ObservationIn(BaseModel):
-    signs: List[str] = []
-    denied: List[str] = []
+    signs: List[Annotated[str, Field(max_length=60)]] = Field(
+        default=[], max_length=20)
+    denied: List[Annotated[str, Field(max_length=60)]] = Field(
+        default=[], max_length=20)
     muac_mother: Optional[float] = None
     muac_child: Optional[float] = None
     ifa_adherent: Optional[bool] = None
-    note: Optional[str] = None
+    note: Optional[str] = Field(default=None, max_length=1000)
     occurred_at: Optional[dt.datetime] = None
-    event_id: Optional[str] = None
-    device_id: str = "web"
+    event_id: Optional[str] = Field(default=None, max_length=64)
+    device_id: str = Field(default="web", max_length=64)
 
 
 @router.post("/{patient_id}/observations")

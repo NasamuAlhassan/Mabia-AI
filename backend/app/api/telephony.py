@@ -6,6 +6,7 @@ call, not a slow page.
 """
 import datetime as dt
 from typing import Optional
+from xml.sax.saxutils import escape
 
 from fastapi import (APIRouter, Depends, Form, Header, HTTPException, Request,
                      Response)
@@ -46,6 +47,16 @@ def _from_provider(request: Request) -> None:
     import hmac
     expected = tel.webhook_token()
     if not expected:
+        # No secret set. On an ordinary deployment that is the operator's
+        # choice and Setup says what it costs. On the public demo there is no
+        # provider to call back at all -- the simulator reaches these handlers
+        # directly -- so the only callers left are strangers, posting keys
+        # into calls or minting call-back requests by the thousand.
+        from ..config import public_demo
+        if public_demo():
+            raise HTTPException(
+                403, "The public demo places no real calls, so it accepts no "
+                     "provider callbacks.")
         return
     supplied = request.query_params.get("token", "")
     if not hmac.compare_digest(supplied.encode(), expected.encode()):
@@ -93,14 +104,16 @@ def _find_session(db: Session, session_id: str, caller: str, destination: str,
 @router.post("/voice", dependencies=[Depends(_from_provider)])
 async def voice(request: Request, db: Session = Depends(get_db)):
     form = await request.form()
-    session_id = (form.get("sessionId") or "").strip()
+    # Bounded, because all three are stored. A provider sends a session id of
+    # forty-odd characters and, having been asked for one digit, one digit.
+    session_id = (form.get("sessionId") or "").strip()[:80]
     is_active = str(form.get("isActive") or "1").strip()
-    dtmf = (form.get("dtmfDigits") or "").strip() or None
+    dtmf = (form.get("dtmfDigits") or "").strip()[:4] or None
     # Normalised before anything is looked up with it. A caller ID that does
     # not match the number she was enrolled under means she is rung back as an
     # anonymous stranger: no record, no language, no pregnancy, no history.
-    caller = phones.normalise(form.get("callerNumber")) or ""
-    destination = phones.normalise(form.get("destinationNumber")) or ""
+    caller = (phones.normalise(form.get("callerNumber")) or "")[:24]
+    destination = (phones.normalise(form.get("destinationNumber")) or "")[:24]
     direction = (form.get("direction") or "outbound").strip().lower()
 
     base = tel.base_url(db)
@@ -190,8 +203,19 @@ async def voice(request: Request, db: Session = Depends(get_db)):
             session.outcome = turn.note or "completed"
         db.flush()
         _after_call(db, session)
+        # The closing line says a message will follow. Nothing ever sent one.
+        # Decided from what she was actually told, and not from how the call
+        # was scored: a woman who reported a danger sign hears a different
+        # goodbye, which promises a call from a person and no text.
+        if _promised_a_text(turn.xml):
+            services.send_visit_reminder(db, session)
     db.commit()
     return _xml(turn.xml)
+
+
+def _promised_a_text(xml: str) -> bool:
+    """Whether this turn told her "we will send the date by message"."""
+    return "/closing." in xml or escape(prompts.line("closing")) in xml
 
 
 def _driver_no_answer(db: Session, session: CallSession) -> None:
@@ -256,8 +280,20 @@ def _transport_turn(db: Session, session: CallSession, base: str) -> str:
         # rank. A person is the only useful answer.
         return _nurse_turn(db, session, base)
 
-    numbers = services.direct_transport(db, patient)
-    services.transport_requested(db, patient, numbers)
+    # Asked once per call, however often she presses the key. Nothing stops her
+    # pressing 2 again while a driver's phone rings -- on a handset that is
+    # what waiting looks like -- and each press used to write another event and
+    # text her health worker again, so one request arrived as three alarms.
+    # The same drivers are rung again, in the same order; nobody is re-told.
+    answers = dict(session.answers or {})
+    asked_already = "transport_numbers" in answers
+    numbers = (list(answers["transport_numbers"]) if asked_already
+               else services.direct_transport(db, patient))
+    if not asked_already:
+        services.transport_requested(db, patient, numbers)
+        answers["transport_numbers"] = numbers
+        session.answers = answers
+        db.flush()
 
     if not numbers:
         session.escalated_to_nurse = True
@@ -374,20 +410,38 @@ def _after_call(db: Session, session: CallSession, keep_open: bool = False) -> N
             _settle_contact(db, session)
             db.flush()
 
-    if level == "red" and session.patient_id:
+    # An emergency is raised for something she said on this call, and only
+    # then. finalise() re-derives her whole risk, and for a woman whose
+    # standing risk is already red -- a low arm measurement and a long road --
+    # that verdict is red before a single question is asked. Acting on it here
+    # opened an emergency, texted her worker and offered to ring a driver after
+    # a call in which she answered no to every danger sign, and would have done
+    # so again on every routine call. Her standing risk already has her at the
+    # top of the worker's list; that is where it belongs. A sign that is only
+    # amber by itself still raises one when distance makes it red, because that
+    # is a symptom she has just reported.
+    signs = services.affirmed_signs(session)
+    if level == "red" and session.patient_id and signs:
         patient = db.get(Patient, session.patient_id)
         if patient:
             services.raise_emergency(db, patient, reasons, source=session.purpose)
 
-    # She was told on the hotline that her health worker is being told. If
-    # nothing above actually sent -- no record, an AMBER sign, or the same
-    # sign on a case already open -- say it now. A call routed to a nurse is
-    # reported when it ends instead, so it is not texted twice.
-    signs = services.affirmed_signs(session)
-    if (session.purpose == "hotline" and signs and not keep_open
+    # She said yes to a danger sign, so she is told her health worker is being
+    # told -- on the hotline, and at the end of a check-in call just the same.
+    # If nothing above actually sent, say it now. Three ways that happened: a
+    # caller with no record; a sign that is only amber for her, such as fever
+    # for a woman who lives near care; and the same sign on a case already
+    # open, which is the woman who rings again because nobody has come.
+    #
+    # This ran for the hotline alone. On a check-in call the goodbye made the
+    # same promise and nothing kept it.
+    #
+    # A call routed to a nurse is reported when it ends instead, so it is not
+    # texted twice.
+    if (signs and not keep_open
             and not (session.nurse_attempt or 0)
             and _alerts_about(db, session) == alerts_before):
-        services.hotline_signs_reported(db, session, signs)
+        services.signs_reported(db, session, signs)
 
 
 def _alerts_about(db: Session, session: CallSession) -> int:
@@ -412,9 +466,9 @@ async def ussd(request: Request, db: Session = Depends(get_db)):
     kept well inside the ~182 character budget.
     """
     form = await request.form()
-    session_id = (form.get("sessionId") or "").strip()
-    phone = (form.get("phoneNumber") or "").strip()
-    text = (form.get("text") or "").strip()
+    session_id = (form.get("sessionId") or "").strip()[:80]
+    phone = (form.get("phoneNumber") or "").strip()[:24]
+    text = (form.get("text") or "").strip()[:120]
 
     # Every spelling, as the sign-in screen does. A row the startup migration
     # could not rewrite -- because normalising it would have collided with
@@ -500,6 +554,25 @@ def _ussd_screen(db: Session, user: User, steps) -> str:
 # ------------------------------------------------------------ callbacks
 
 
+def place_callback(db: Session, request_row: CallbackRequest):
+    """Ring back one person who flashed us, and mark the debt as paid.
+
+    One function, so the ten-minute tick and the demo stage -- which rings her
+    back at once -- cannot come to place the call in two different ways.
+    """
+    patient = (db.get(Patient, request_row.patient_id)
+               if request_row.patient_id else None)
+    session, result = tel.start_call(
+        db, phone=request_row.phone,
+        patient_id=patient.id if patient else None,
+        purpose="hotline",
+        language=(patient.language if patient else
+                  store.get(db, "default_language")))
+    request_row.status = "called" if result.ok else "failed"
+    request_row.called_at = dt.datetime.utcnow()
+    return session, result
+
+
 @router.post("/run-callbacks")
 def run_callbacks(db: Session = Depends(get_db),
                   x_cron_token: str = Header(default=""),
@@ -521,16 +594,7 @@ def run_callbacks(db: Session = Depends(get_db),
                  .filter(CallbackRequest.status == "pending").limit(10).all())
     placed = []
     for request_row in pending:
-        patient = (db.get(Patient, request_row.patient_id)
-                   if request_row.patient_id else None)
-        session, result = tel.start_call(
-            db, phone=request_row.phone,
-            patient_id=patient.id if patient else None,
-            purpose="hotline",
-            language=(patient.language if patient else
-                      store.get(db, "default_language")))
-        request_row.status = "called" if result.ok else "failed"
-        request_row.called_at = dt.datetime.utcnow()
+        session, result = place_callback(db, request_row)
         placed.append({"phone": request_row.phone, "ok": result.ok,
                        "error": result.error, "session_id": session.id})
     # The stuck-case reminder rode only on the daily 08:00 run, so "two hours

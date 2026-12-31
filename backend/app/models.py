@@ -278,6 +278,11 @@ class CallSession(Base):
     started_at = Column(DateTime, default=now)
     ended_at = Column(DateTime)
     transcript = Column(MutableList.as_mutable(JSON), default=list)
+    # Simulator only: the last thing said on this call, as the provider XML the
+    # webhook answered with. A real handset remembers what it is playing; a
+    # browser that reloads does not, and the transcript above holds the keys
+    # she pressed, never the line she was asked. Left empty on a real call.
+    last_xml = Column(Text)
 
 
 class Message(Base):

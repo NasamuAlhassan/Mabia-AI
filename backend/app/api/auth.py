@@ -3,7 +3,7 @@ import time
 from typing import Dict, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from ..db import get_db
@@ -48,8 +48,21 @@ def _record_failure(key: str) -> None:
 
 
 class LoginIn(BaseModel):
-    phone: str
-    pin: str
+    phone: str = Field(max_length=32)
+    pin: str = Field(max_length=32)
+
+
+def _lockout_applies(key: str) -> bool:
+    """Whether failed attempts on this number are counted at all.
+
+    Everywhere, yes. On the public demo, not for the seeded workers: their
+    PIN is printed in the README, so the limit protects nothing there -- and
+    ten wrong guesses from one stranger would otherwise lock the only
+    accounts the demo has, for a quarter of an hour, for every visitor.
+    """
+    from ..config import public_demo
+    from ..seed import SEEDED_WORKER_PHONES
+    return not (public_demo() and key in SEEDED_WORKER_PHONES)
 
 
 @router.post("/login")
@@ -58,7 +71,8 @@ def login(body: LoginIn, request: Request, db: Session = Depends(get_db)):
     # on a shared mast and an attacker can look identical by IP, and it is the
     # account that needs protecting.
     key = phones.normalise(body.phone) or (body.phone or "").strip()[:32]
-    wait = _too_many(key)
+    counted = _lockout_applies(key)
+    wait = _too_many(key) if counted else None
     if wait is not None:
         raise HTTPException(
             status.HTTP_429_TOO_MANY_REQUESTS,
@@ -91,7 +105,8 @@ def login(body: LoginIn, request: Request, db: Session = Depends(get_db)):
         verify_pin(body.pin, _DECOY_HASH)
 
     if len(matched) > 1:
-        _record_failure(key)
+        if counted:
+            _record_failure(key)
         # Two accounts on one handset with the same PIN. Whichever row the
         # database happened to return first was being signed in -- so a nurse
         # typing her own number and her own PIN could land in an administrator
@@ -106,7 +121,8 @@ def login(body: LoginIn, request: Request, db: Session = Depends(get_db)):
 
     user = matched[0] if matched else None
     if user is None:
-        _record_failure(key)
+        if counted:
+            _record_failure(key)
         raise HTTPException(status.HTTP_401_UNAUTHORIZED,
                             "That phone number and PIN do not match.")
 

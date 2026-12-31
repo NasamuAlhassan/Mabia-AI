@@ -251,7 +251,7 @@ def edit_driver(driver_id: str, body: DriverPatch,
         # the run ends; refusing now is the safe direction.
         if run is not None and run.status == "accepted":
             raise HTTPException(
-                409, "{} is on a run right now. Retire him once it ends.".format(
+                409, "{} is on a run right now. Take them off the roster once it ends.".format(
                     driver.name))
 
     if body.name is not None:
@@ -290,7 +290,7 @@ def queue_for_patient(patient_id: str, db: Session = Depends(get_db),
     for position, driver in enumerate(services.rank_drivers(db, patient), 1):
         view = _view(db, driver, user)
         if named_phone and driver.phone == named_phone:
-            why = "She named him herself"
+            why = "She named this driver herself"
         elif driver.community == patient.community:
             why = "Her own community"
         else:

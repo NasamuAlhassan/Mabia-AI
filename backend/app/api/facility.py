@@ -2,6 +2,7 @@
 import datetime as dt
 
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import and_, or_
 from sqlalchemy.orm import Session
 
 from ..db import get_db
@@ -11,11 +12,24 @@ from ..security import current_user, patient_in_reach, reach_clause
 router = APIRouter(prefix="/api/facility", tags=["facility"])
 
 
+# How long an arrival stays on the board. She is at the facility and the case
+# is open until a health worker records what care she received; after a day it
+# is that worker's list it belongs on, not the receiving desk's.
+ARRIVED_SHOWN_FOR_HOURS = 24
+
+
 @router.get("/inbound")
 def inbound(db: Session = Depends(get_db), user: User = Depends(current_user)):
+    # Arrivals too. The board has an "Arrived" section and this never sent it
+    # a row: the moment a clerk pressed "She has arrived" the case vanished
+    # from the screen, which reads as though recording it had lost her.
+    since = dt.datetime.utcnow() - dt.timedelta(hours=ARRIVED_SHOWN_FOR_HOURS)
     query = (db.query(Emergency)
-               .filter(Emergency.status.in_(["validated", "dispatching",
-                                             "transporting", "no_transport"])))
+               .filter(or_(
+                   Emergency.status.in_(["validated", "dispatching",
+                                         "transporting", "no_transport"]),
+                   and_(Emergency.status == "arrived",
+                        Emergency.arrived_at >= since))))
     if user.facility_id:
         query = query.filter(Emergency.facility_id == user.facility_id)
     else:
@@ -32,6 +46,9 @@ def inbound(db: Session = Depends(get_db), user: User = Depends(current_user)):
             "reasons": emergency.reason_codes or [],
             "created_at": emergency.created_at,
             "notified_at": emergency.facility_notified_at,
+            # When she got here, so the board can show how long the journey
+            # took and stop the clock it was counting.
+            "arrived_at": emergency.arrived_at,
             "patient": {"name": patient.name, "community": patient.community,
                         "phone": patient.phone} if patient else None,
             "driver": ({"name": accepted[0].driver.name,

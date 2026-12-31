@@ -14,6 +14,7 @@ freely; the repository's recordings are never opened for writing.
 """
 import hashlib
 import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -25,7 +26,16 @@ REAL_AUDIO = Path(__file__).resolve().parents[1] / "audio"
 def sandboxed_audio(tmp_path_factory):
     sandbox = tmp_path_factory.mktemp("audio")
     if REAL_AUDIO.exists():
-        shutil.copytree(REAL_AUDIO, sandbox, dirs_exist_ok=True)
+        shipped = _shipped_recordings()
+        if shipped is None:
+            # No git to ask. Everything but the machine folder, then.
+            shutil.copytree(REAL_AUDIO, sandbox, dirs_exist_ok=True,
+                            ignore=shutil.ignore_patterns("_machine"))
+        else:
+            for name in shipped:
+                target = sandbox / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(REAL_AUDIO / name, target)
 
     from app.language import pipeline
     original = pipeline.AUDIO_ROOT
@@ -34,6 +44,28 @@ def sandboxed_audio(tmp_path_factory):
         yield sandbox
     finally:
         pipeline.AUDIO_ROOT = original
+
+
+def _shipped_recordings():
+    """The recordings the repository tracks, or None if git cannot say.
+
+    The sandbox is a copy of what ships, not of whatever is in the folder. A
+    clip a model synthesised on this machine an hour ago is not part of the
+    repository, and a suite that copied it in would pass or fail on whichever
+    lines somebody happened to try on the demo stage: a fresh database adopts
+    any clip it finds beside the recordings as one of them. That happened --
+    a stray machine clip of the escape hint turned "press 9" into a <Play> and
+    failed a test about something else entirely.
+    """
+    try:
+        listed = subprocess.run(
+            ["git", "ls-files", "-z", "--", "."], cwd=str(REAL_AUDIO),
+            capture_output=True, timeout=30, check=True).stdout
+    except Exception:
+        return None
+    names = [name for name in listed.decode("utf-8", "replace").split("\0")
+             if name and (REAL_AUDIO / name).is_file()]
+    return names or None
 
 
 @pytest.fixture(autouse=True)
@@ -58,6 +90,35 @@ def _snapshot():
         return {}
     return {str(p.relative_to(REAL_AUDIO)): hashlib.sha256(p.read_bytes()).hexdigest()
             for p in sorted(REAL_AUDIO.rglob("*")) if p.is_file()}
+
+
+class FakeStream:
+    """What httpx.stream hands back, answering from a canned body.
+
+    The language service's results arrive as an event stream, and the client
+    reads it line by line against a deadline. A stand-in for the Space has to
+    stand in for that too, or the client's own reading code is what goes
+    untested.
+    """
+
+    def __init__(self, status: int = 200, text: str = ""):
+        self.status_code = status
+        self._text = text
+        self.closed = False
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.closed = True
+        return False
+
+    def iter_lines(self):
+        for line in self._text.splitlines():
+            yield line
+
+    def close(self):
+        self.closed = True
 
 
 def wav(seconds_of_silence: int = 2000) -> bytes:
@@ -94,3 +155,7 @@ SETTING_ENV = (
 def _settings_env_is_clean(monkeypatch):
     for name in SETTING_ENV:
         monkeypatch.delenv(name, raising=False)
+    # Machine clips go wherever this points. Left set on a developer's
+    # machine, the tests would write theirs into a real folder outside the
+    # sandbox above.
+    monkeypatch.delenv("AUDIO_MACHINE_DIR", raising=False)

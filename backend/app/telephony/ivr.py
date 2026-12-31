@@ -101,13 +101,46 @@ def say_or_play(db, base_url: str, language: str, key: Optional[str],
     every point of it converts one of these <Say> fallbacks into a <Play> she
     can actually understand.
     """
-    if key:
+    # A language this platform does not know has no clips, by definition, and
+    # is never used to look for one. Her record's language is whatever was
+    # typed at enrolment -- or arrived from an offline queue -- so it is not a
+    # value to build a folder name from, and a <Play> for a clip that does not
+    # exist is not English: on a real call it is silence.
+    if key and language in prompts.LANGUAGES:
         url = _audio_url(base_url or "", language, key)
         if url and _held_back(db, language, key):
             url = None
+        if not url:
+            url = _reviewed_machine_url(db, base_url or "", language, key)
         if url:
             return '<Play url="{}"/>'.format(escape(url, {'"': "&quot;"}))
     return "<Say>{}</Say>".format(escape(text))
+
+
+def _reviewed_machine_url(db, base_url: str, language: str,
+                          key: str) -> Optional[str]:
+    """A model's clip for this line, if a person has reviewed its wording.
+
+    Machine clips are kept apart from the recordings, in a folder nothing
+    adopts and the public mount will not serve on its own. This is the one
+    door from that folder onto a real call, and it opens on a fact in the
+    database: the line is marked reviewed. No database to ask, no row, or a
+    row nobody has reviewed all mean the same thing -- she hears English.
+    """
+    if db is None:
+        return None
+    from ..language import pipeline
+    from ..models import Phrase
+
+    clip = pipeline.machine_clip_on_disk(language, key)
+    if clip is None:
+        return None
+    phrase = (db.query(Phrase)
+                .filter(Phrase.language == language, Phrase.key == key).first())
+    if not pipeline.machine_clip_may_play(phrase):
+        return None
+    return "{}/audio/{}/{}/{}".format(
+        base_url.rstrip("/"), pipeline.MACHINE_FOLDER, language, clip.name)
 
 
 def utterance(db, base_url: str, language: str, parts) -> str:
@@ -203,26 +236,39 @@ QUICKENING_WEEK = 20
 MAX_MISDIALS = 3
 
 
-def gestational_week(db, session: CallSession):
+def week_of(patient):
     """Her week of pregnancy, or None if we do not know."""
-    if not session.patient_id:
-        return None
-    patient = db.get(Patient, session.patient_id)
     if patient is None or not patient.edd:
         return None
     remaining = (patient.edd - dt.date.today()).days
     return max(0, min(45, 40 - remaining // 7))
 
 
-def danger_questions_for(db, session: CallSession):
-    """The danger signs worth asking THIS woman at THIS point in her pregnancy."""
-    week = gestational_week(db, session)
+def gestational_week(db, session: CallSession):
+    """Her week of pregnancy on this call, or None if we do not know."""
+    if not session.patient_id:
+        return None
+    return week_of(db.get(Patient, session.patient_id))
+
+
+def danger_questions_at(week):
+    """The danger signs worth asking at this week of pregnancy.
+
+    Split out from the session so that anything preparing for her call ahead
+    of time -- the clips it will need, for one -- asks this function and not a
+    copy of it, and cannot end up ready for a question she will not be asked.
+    """
     if week is None:
         # Gestation unknown: ask everything rather than assume, but the fetal
         # movement question is the one that misfires, so it goes last.
         return list(DANGER_QUESTIONS)
     return [(key, text) for key, text in DANGER_QUESTIONS
             if not (key == "reduced_fetal_movement" and week < QUICKENING_WEEK)]
+
+
+def danger_questions_for(db, session: CallSession):
+    """The danger signs worth asking THIS woman at THIS point in her pregnancy."""
+    return danger_questions_at(gestational_week(db, session))
 
 
 def diet_questions_for(session: CallSession):
@@ -716,20 +762,29 @@ def _nutrition_message(db: Session, session: CallSession):
     return parts, (rec.food["key"] if rec.food else None)
 
 
-def _weeks_to_next_visit(db: Session, session: CallSession) -> int:
+def next_visit(db: Session, patient_id: Optional[str]):
+    """Her next scheduled contact after today, or None if there is not one."""
     from ..models import Contact
-    if not session.patient_id:
-        return 4
-    today = dt.date.today()
-    nxt = (db.query(Contact)
-             .filter(Contact.patient_id == session.patient_id,
-                     Contact.status == "pending",
-                     Contact.due_date > today)
-             .order_by(Contact.due_date.asc())
-             .first())
+    if not patient_id:
+        return None
+    return (db.query(Contact)
+              .filter(Contact.patient_id == patient_id,
+                      Contact.status == "pending",
+                      Contact.due_date > dt.date.today())
+              .order_by(Contact.due_date.asc())
+              .first())
+
+
+def weeks_to_next_visit(db: Session, patient_id: Optional[str]) -> int:
+    """How many weeks the closing line says, between one and eight."""
+    nxt = next_visit(db, patient_id)
     if not nxt:
         return 4
-    return max(1, min(8, (nxt.due_date - today).days // 7 or 1))
+    return max(1, min(8, (nxt.due_date - dt.date.today()).days // 7 or 1))
+
+
+def _weeks_to_next_visit(db: Session, session: CallSession) -> int:
+    return weeks_to_next_visit(db, session.patient_id)
 
 
 # ------------------------------------------------------- end of call

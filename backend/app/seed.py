@@ -5,6 +5,7 @@ the worklist shows the whole argument in one screen: a RED that came from a
 phone call, an AMBER that came from a MUAC tape, and a GREEN whose diet was fine.
 """
 import datetime as dt
+import uuid
 
 from sqlalchemy.orm import Session
 
@@ -15,17 +16,55 @@ from .security import hash_pin
 
 DEFAULT_PIN = "1234"
 
+# The four workers the demo is seeded with. Their numbers and their PIN are
+# printed in the README, which is the point of a demo and the reason two
+# things elsewhere ask this list: a sign-in lockout on the public demo must
+# not be something a stranger can trip for everybody, and a database holding
+# any worker who is not one of these is somebody's programme, not a demo.
+SEEDED_WORKER_PHONES = ("+233200000001", "+233200000002", "+233200000003",
+                        "+233200000004")
 
-def seed(db: Session) -> None:
+
+def worker_pin_hashes() -> list:
+    """One hash of the demo PIN for each seeded worker.
+
+    Split out so that a reset can do this slow, deliberate arithmetic before
+    it deletes anything, instead of in the middle of a write that has every
+    other request waiting on SQLite's one lock.
+    """
+    return [hash_pin(DEFAULT_PIN) for _ in SEEDED_WORKER_PHONES]
+
+
+# The demo database is rebuilt from nothing far more often than "once": the
+# free host starts every wake-up on an empty disk, and so does every deploy.
+# Ids used to be random, so each rebuild gave the same four workers and the
+# same five women new ones. A token issued before the rebuild then named a
+# user that did not exist -- 401, shown as "Session expired" -- and everything
+# a browser had kept offline was filed under patients who were gone.
+#
+# Seeded rows therefore get an id derived from the one thing about them that
+# does not change, their phone number. Rows a person creates are untouched:
+# they still get a UUIDv7 from the column default.
+_SEED_NAMESPACE = uuid.UUID("4d616269-6120-4169-8053-656564656421")
+
+
+def seeded_id(kind: str, phone: str) -> str:
+    return str(uuid.uuid5(_SEED_NAMESPACE, "{}:{}".format(kind, phone)))
+
+
+def seed(db: Session, pin_hashes: list = None) -> None:
     if db.query(User).count() > 0:
         backfill(db)
         return
 
     today = dt.date.today()
+    hashes = list(pin_hashes or worker_pin_hashes())
 
-    kpale = Facility(name="Kpale CHPS Compound", community="Kpale",
+    kpale = Facility(id=seeded_id("facility", "+233200000010"),
+                     name="Kpale CHPS Compound", community="Kpale",
                      region="Northern", phone="+233200000010")
-    tamale = Facility(name="Tamale West Hospital", community="Tamale",
+    tamale = Facility(id=seeded_id("facility", "+233200000011"),
+                      name="Tamale West Hospital", community="Tamale",
                       region="Northern", phone="+233200000011")
     db.add_all([kpale, tamale])
     from .language import pipeline as language_pipeline
@@ -34,17 +73,21 @@ def seed(db: Session) -> None:
 
     db.flush()
 
-    cho = User(name="Fatima Abdulai", phone="+233200000001",
-               pin_hash=hash_pin(DEFAULT_PIN), role="cho", community="Kpale",
+    cho = User(id=seeded_id("user", "+233200000001"),
+               name="Fatima Abdulai", phone="+233200000001",
+               pin_hash=hashes[0], role="cho", community="Kpale",
                facility_id=kpale.id, language="dagbani")
-    nutritionist = User(name="Dawuda Mardia", phone="+233200000002",
-                        pin_hash=hash_pin(DEFAULT_PIN), role="nutrition_officer",
+    nutritionist = User(id=seeded_id("user", "+233200000002"),
+                        name="Dawuda Mardia", phone="+233200000002",
+                        pin_hash=hashes[1], role="nutrition_officer",
                         community="Kpale", facility_id=kpale.id)
-    nurse_one = User(name="Sister Ayisha", phone="+233200000003",
-                     pin_hash=hash_pin(DEFAULT_PIN), role="nurse",
+    nurse_one = User(id=seeded_id("user", "+233200000003"),
+                     name="Sister Ayisha", phone="+233200000003",
+                     pin_hash=hashes[2], role="nurse",
                      community="Kpale", facility_id=kpale.id)
-    nurse_two = User(name="Sister Mariama", phone="+233200000004",
-                     pin_hash=hash_pin(DEFAULT_PIN), role="nurse",
+    nurse_two = User(id=seeded_id("user", "+233200000004"),
+                     name="Sister Mariama", phone="+233200000004",
+                     pin_hash=hashes[3], role="nurse",
                      community="Tamale", facility_id=tamale.id)
     db.add_all([cho, nutritionist, nurse_one, nurse_two])
     db.flush()
@@ -85,6 +128,7 @@ def seed(db: Session) -> None:
         minutes, road = DEMO_GEOGRAPHY[phone]
         edd = today + dt.timedelta(weeks=(40 - weeks))
         patient = Patient(
+            id=seeded_id("patient", phone),
             name=name, phone=phone, secondary_phone="+233240000099",
             language="dagbani", community=community, region="Northern",
             lmp=edd - dt.timedelta(days=280), edd=edd,

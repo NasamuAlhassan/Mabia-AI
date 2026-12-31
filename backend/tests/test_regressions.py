@@ -1442,6 +1442,12 @@ def _pending_kusaal(db, n):
         row.audio_path = None
         row.audio_source = None
         row.error = None
+        # Waiting for a voice on disk as well as in the row: a machine clip
+        # left by an earlier test would be found by the next sync and put
+        # straight back on the line.
+        stale = pipeline.machine_clip_on_disk("kusaal", row.key)
+        if stale is not None:
+            stale.unlink()
     db.flush()
     return rows
 
@@ -1544,7 +1550,9 @@ def test_a_provider_returning_html_does_not_lose_the_whole_batch(db, monkeypatch
     assert "mms" in out["blocked"]
     assert "not audio" in out["blocked_because"]["mms"]
 
-    for path in (pipeline.AUDIO_ROOT / "kusaal").glob("*.wav"):
+    # Machine clips, so they are in the machine folder and not beside the
+    # recordings.
+    for path in (pipeline.machine_root() / "kusaal").glob("*.wav"):
         if path.stat().st_size == len(wav):
             path.unlink()
 
@@ -1827,7 +1835,10 @@ def test_an_oversized_upload_is_refused_before_it_is_held_in_memory(client, db, 
     phrase = db.query(Phrase).filter(Phrase.language == "kusaal").first()
 
     from tests.conftest import wav
-    huge = wav(6 * 1024 * 1024)
+    # Over the route's own five-megabyte ceiling, and under the six at which
+    # the service refuses to read a request at all -- that one answers 413
+    # before any route is reached, and has its own test.
+    huge = wav(5 * 1024 * 1024 + 200 * 1024)
     r = client.post("/api/language/phrases/{}/audio".format(phrase.id),
                     headers=auth, files={"file": ("big.wav", huge, "audio/wav")})
     assert r.status_code == 400
@@ -1892,8 +1903,12 @@ def test_correcting_a_translation_takes_the_old_clip_out_of_service(client, db, 
                 .filter(Phrase.language == "kusaal", Phrase.key == "no_answer").first())
     for source in ("khaya_tts", "mms_tts"):
         pipeline.write_audio(db, phrase, wav(), source=source)
+        # Reviewed, so that the clip is one a call really plays: the point is
+        # what happens to a clip in service when its wording is corrected.
+        phrase.status = "reviewed"
         db.commit()
-        assert ivr._audio_url("", "kusaal", "no_answer")
+        assert pipeline.clip_on_disk("kusaal", "no_answer")
+        assert "<Play" in ivr.say_or_play(db, "", "kusaal", "no_answer", "x")
 
         r = client.put("/api/language/phrases/{}".format(phrase.id), headers=auth,
                        # A different correction each pass: re-sending the same
@@ -1901,12 +1916,14 @@ def test_correcting_a_translation_takes_the_old_clip_out_of_service(client, db, 
                        json={"translated_text": "A corrected wording, {}.".format(source)})
         assert r.status_code == 200
         db.expire_all()
-        assert ivr._audio_url("", "kusaal", "no_answer") is None, \
+        assert pipeline.clip_on_disk("kusaal", "no_answer") is None
+        assert "<Play" not in ivr.say_or_play(db, "", "kusaal", "no_answer", "x"), \
             "{} clip of the old wording still plays".format(source)
 
         pipeline.sync_catalogue(db, "kusaal")
         db.commit()
-        assert ivr._audio_url("", "kusaal", "no_answer") is None, \
+        assert pipeline.clip_on_disk("kusaal", "no_answer") is None
+        assert "<Play" not in ivr.say_or_play(db, "", "kusaal", "no_answer", "x"), \
             "the retired {} clip was re-adopted by the next sync".format(source)
 
 
@@ -4178,3 +4195,49 @@ def test_an_unassessed_road_is_not_recorded_as_passable(db):
     db.flush()
     assert "access.unknown" not in [
         r.code for r in classify(Snap(), patient).reasons]
+
+
+def test_a_session_survives_the_demo_database_being_rebuilt():
+    """The free host starts every wake-up on an empty disk and seed() refills
+    it. Seeded workers were given a new random id each time, so a token issued
+    before the rebuild named a user that no longer existed: 401 "Unknown
+    user", which the web app shows as "Session expired". A worker who left the
+    tab for a quarter of an hour was signed out, every time, with nothing
+    wrong with her session.
+
+    The same goes for what her browser keeps offline. Her cached caseload and
+    her queued visits are filed under patient ids, and a rebuild that renames
+    every patient turns both into records of women who do not exist.
+    """
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+
+    from app import seed as seedmod
+    from app.models import Facility
+    from app.security import create_token, current_user
+
+    def rebuilt():
+        fresh = create_engine("sqlite://")
+        Base.metadata.create_all(bind=fresh)
+        session = sessionmaker(bind=fresh)()
+        seedmod.seed(session)
+        session.commit()
+        return session
+
+    first, second = rebuilt(), rebuilt()
+    try:
+        worker = first.query(User).filter(User.phone == "+233200000001").one()
+        token = create_token(worker.id, worker.role)
+
+        again = current_user(authorization="Bearer " + token, db=second)
+        assert again.phone == worker.phone, "the token reached a different worker"
+        assert again.facility_id == worker.facility_id
+
+        for model, key in ((User, "phone"), (Facility, "phone"), (Patient, "phone")):
+            before = {getattr(r, key): r.id for r in first.query(model).all()}
+            after = {getattr(r, key): r.id for r in second.query(model).all()}
+            assert before == after, "{} ids changed on rebuild".format(model.__name__)
+            assert len(set(before.values())) == len(before), "two rows share an id"
+    finally:
+        first.close()
+        second.close()

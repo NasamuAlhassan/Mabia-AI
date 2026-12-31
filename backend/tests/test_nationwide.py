@@ -247,18 +247,23 @@ def _fake_space(monkeypatch, translation="Fʋ mɔr ziimnam bee?", covered=True,
 
     def get(url, timeout=None):
         calls.append(("get", url, None))
-        if "/gradio_api/file=" in url:
-            return _Resp(200, content=audio)
+        return _Resp(200, content=audio)
+
+    def stream(method, url, timeout=None):
+        # The result of a call is read as an event stream.
+        from tests.conftest import FakeStream
+        calls.append(("get", url, None))
         if url.endswith("/translate/e1"):
             import json as j
             body = j.dumps({"translation": translation, "covered": covered})
-            return _Resp(200, text="event: complete\ndata: " + j.dumps([body]))
+            return FakeStream(200, "event: complete\ndata: " + j.dumps([body]))
         if url.endswith("/tts_voice/e1"):
-            return _Resp(200, text='event: complete\ndata: [{"path": "/tmp/x.wav"}]')
-        return _Resp(200, text='event: complete\ndata: ["{}"]')
+            return FakeStream(200, 'event: complete\ndata: [{"path": "/tmp/x.wav"}]')
+        return FakeStream(200, 'event: complete\ndata: ["{}"]')
 
     monkeypatch.setattr(tekyerema.httpx, "post", post)
     monkeypatch.setattr(tekyerema.httpx, "get", get)
+    monkeypatch.setattr(tekyerema.httpx, "stream", stream)
     return calls
 
 

@@ -57,6 +57,51 @@ def _jwt_secret() -> str:
     return value
 
 
+def demo_mode() -> bool:
+    """Whether this deployment is a demonstration, and may be reset as one.
+
+    DEMO_MODE says so outright. Left unset it follows SEED_ON_START, because a
+    deployment that fills an empty database with the demo caseload is a demo --
+    and one that has turned seeding off is somebody's real programme, whose
+    records no route should be able to wipe. Read per request, like the webhook
+    token, so it can be switched without a code change.
+    """
+    raw = os.getenv("DEMO_MODE", "").strip().lower()
+    if raw:
+        return raw in ("1", "true", "yes", "on")
+    return os.getenv("SEED_ON_START", "1") == "1"
+
+
+# What a visitor to the public demo is told when a route is switched off there.
+PUBLIC_DEMO_LOCKED = ("Switched off on the public demo, so that one visitor "
+                      "cannot change it for the next.")
+
+
+def public_demo() -> bool:
+    """Whether this is the demo anyone on the internet can sign in to.
+
+    Its sign-in is printed in the README on purpose, so on that deployment
+    "signed in" means nothing: every route behind a sign-in is reachable by
+    anybody. Most of them are meant to be -- the whole point is that a visitor
+    can place a call and confirm an emergency. A few would let one visitor
+    change the demo for everyone after her, or point it at a real handset, and
+    those are what this switches off.
+
+    PUBLIC_DEMO says so outright, "1" or "0". Left unset it is on only where
+    all three of these hold: the process is running on Render, the database is
+    seeded on start, and the database is the built-in SQLite file. That is the
+    hosted demo and nothing else. A laptop is not on Render, and a real
+    programme has turned seeding off or brought its own database, so neither
+    is affected unless somebody sets the variable.
+    """
+    raw = os.getenv("PUBLIC_DEMO", "").strip().lower()
+    if raw:
+        return raw in ("1", "true", "yes", "on")
+    return (bool(os.getenv("RENDER", "").strip())
+            and os.getenv("SEED_ON_START", "1") == "1"
+            and settings.is_sqlite)
+
+
 class Settings:
     def __init__(self) -> None:
         self.app_name = "Mabia AI"

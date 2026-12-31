@@ -171,7 +171,10 @@ def test_the_simulator_cannot_press_keys_in_a_real_providers_call(client, db, au
     db.commit()
     r = client.post("/api/simulator/press", headers=auth,
                     json={"session_id": "audit-real-call", "digit": "1"})
-    assert r.json() == {"error": "No such call"}
+    # A real 404 now. It was a 200 carrying {"error": ...}, which a page had
+    # to remember to look inside.
+    assert r.status_code == 404
+    assert r.json() == {"detail": "No such call"}
     db.expire_all()
     assert db.get(CallSession, "audit-real-call").state == "greet"
 
@@ -900,8 +903,11 @@ def test_a_preview_does_not_hold_the_database_while_it_waits(client, db, auth, m
     from app.language.khaya import LanguageResult
     held = []
 
-    def translate(text, language):
+    waits = []
+
+    def translate(text, language, timeout=None):
         held.append(db.in_transaction())
+        waits.append(timeout)
         return LanguageResult(True, text="translated", provider="tekyerema")
 
     monkeypatch.setattr(tekyerema, "configured", lambda: True)
@@ -911,6 +917,9 @@ def test_a_preview_does_not_hold_the_database_while_it_waits(client, db, auth, m
                     params={"text": "hello", "language": "twi"})
     assert r.status_code == 200, r.text
     assert held == [False], held
+    # Somebody is watching this screen: it gets the short wait, not the one
+    # meant for batch jobs.
+    assert waits == [tekyerema.INTERACTIVE_TIMEOUT]
 
 
 # --- Round 2 R2-1 / R2-2: what reopens a case from sync ---------------------

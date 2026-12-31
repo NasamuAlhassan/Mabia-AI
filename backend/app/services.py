@@ -640,13 +640,17 @@ def affirmed_signs(session: CallSession) -> List[str]:
     return [sign for sign, answer in danger.items() if answer is True]
 
 
-def hotline_signs_reported(db: Session, session: CallSession,
-                           signs: List[str]) -> bool:
-    """Danger signs reported on the hotline that no other alert carried.
+def signs_reported(db: Session, session: CallSession,
+                   signs: List[str]) -> bool:
+    """Danger signs she reported on a call that no other alert carried.
 
-    The caller is told her health worker is being told. That was true only
-    when the call raised a NEW emergency: a caller with no record, an
-    AMBER-only sign, or a sign repeated while her case was open reached nobody.
+    She is told her health worker is being told. That was true only when the
+    call raised a NEW emergency: a caller with no record, an AMBER-only sign,
+    or a sign repeated while her case was open reached nobody.
+
+    The wording says how it reached us, because the two are not the same
+    event to the person reading it. A woman who rang the hotline chose to
+    ring. One who said yes on a check-in call was asked.
     """
     named = labels_for(["sign." + s for s in signs]) or ", ".join(signs)
     patient = db.get(Patient, session.patient_id) if session.patient_id else None
@@ -654,15 +658,24 @@ def hotline_signs_reported(db: Session, session: CallSession,
         open_case = (db.query(Emergency)
                        .filter(Emergency.patient_id == patient.id,
                                Emergency.status.in_(OPEN_STATES)).first())
+        how = ("rang the hotline and reported"
+               if session.purpose == "hotline"
+               else "reported on her check-in call")
         return _alert_cho(db, patient,
-                          "{} rang the hotline and reported: {}.{} Call her: {}"
-                          .format(patient.name, named,
+                          "{} {}: {}.{} Call her: {}"
+                          .format(patient.name, how, named,
                                   " Her case is still {}.".format(
                                       open_case.status.replace("_", " "))
                                   if open_case else "", patient.phone))
+    if session.purpose != "hotline":
+        return False        # the Setup test call: nobody's signs to pass on
     return _alert_any_cho(db, "A caller with no record rang the hotline and "
                               "reported: {}. Call back: {}".format(
                                   named, session.phone))
+
+
+# The name this had when it served the hotline alone.
+hotline_signs_reported = signs_reported
 
 
 def _alert_cho(db: Session, patient: Patient, body: str) -> bool:
@@ -689,6 +702,52 @@ def _alert_any_cho(db: Session, body: str,
         return False
     return not _failed(tel.send_sms(db, cho.phone, "Mabia: " + body,
                                     kind="alert", patient_id=patient_id))
+
+
+def send_visit_reminder(db: Session, session: CallSession):
+    """The text the closing line promises her: when her next visit is.
+
+    "We will send the date by message" has been the last thing a woman hears
+    on every completed call, and no message was ever sent -- the one promise
+    the platform makes to her directly, broken every time. The spoken line can
+    only say "in three weeks", from a fixed set of clips; this is where the
+    actual day goes.
+
+    Plain, and about her and nobody else. It carries no result and no danger
+    sign: her phone is often not hers alone.
+
+    Once per call. The marker lives on the call, so a provider retrying its
+    last webhook cannot text her twice.
+    """
+    if not session.patient_id:
+        return None            # the Setup test call: nobody's visit to give
+    answers = dict(session.answers or {})
+    if answers.get("reminder_sent"):
+        return None
+    patient = db.get(Patient, session.patient_id)
+    if patient is None or not patient.phone:
+        return None
+
+    from .telephony import ivr
+    nxt = ivr.next_visit(db, patient.id)
+    if nxt is not None:
+        when = "Your next visit is on {} {} {}.".format(
+            nxt.due_date.strftime("%A"), nxt.due_date.day,
+            nxt.due_date.strftime("%B"))
+    else:
+        # No date on the schedule, so none is invented. The call said "in four
+        # weeks", and this says the same and who will fix the day.
+        when = ("Your next visit is in about four weeks. Your health worker "
+                "will tell you the day.")
+    body = ("Mabia: thank you for talking with us today. {} If you feel "
+            "unwell before then, tell your health worker.".format(when))
+
+    message = tel.send_sms(db, patient.phone, body, kind="visit_reminder",
+                           patient_id=patient.id)
+    answers["reminder_sent"] = True
+    session.answers = answers
+    db.flush()
+    return message
 
 
 # --------------------------------------------------------------- scheduling

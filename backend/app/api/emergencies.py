@@ -3,7 +3,7 @@ import datetime as dt
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
@@ -76,8 +76,9 @@ def validate(emergency_id: str, db: Session = Depends(get_db),
 
 
 class OutcomeIn(BaseModel):
-    outcome: str          # care_received | not_reached | refused | other
-    note: str = ""
+    # care_received | not_reached | refused | other
+    outcome: str = Field(min_length=1, max_length=40)
+    note: str = Field(default="", max_length=500)
 
 
 @router.post("/{emergency_id}/outcome")
@@ -106,7 +107,7 @@ def record_outcome(emergency_id: str, body: OutcomeIn,
 
 
 class CancelIn(BaseModel):
-    reason: str = ""
+    reason: str = Field(default="", max_length=200)
 
 
 @router.post("/{emergency_id}/cancel")
@@ -145,7 +146,7 @@ def cancel(emergency_id: str, body: CancelIn, db: Session = Depends(get_db),
 
 
 class LocationIn(BaseModel):
-    note: str
+    note: str = Field(max_length=200)
 
 
 @router.post("/dispatches/{dispatch_id}/location")

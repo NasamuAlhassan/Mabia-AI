@@ -81,6 +81,15 @@ MASK = "••••••••"
 
 
 def get(db: Session, key: str) -> str:
+    # On the public demo the provider is the simulator, whatever a saved
+    # setting or an environment variable says. Its sign-in is public, so
+    # anything else would let a stranger ring a real handset, or send a real
+    # text, at the project's expense. Decided here, where every reader of the
+    # setting comes through, so that no caller can forget to ask.
+    if key == "telephony_provider":
+        from .config import public_demo
+        if public_demo():
+            return SIMULATOR
     row = db.get(Setting, key)
     if row is not None and row.value is not None and row.value != "":
         return row.value

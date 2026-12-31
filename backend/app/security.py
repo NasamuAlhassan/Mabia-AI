@@ -90,6 +90,17 @@ def current_user(authorization: str = Header(default=""),
     return user
 
 
+def not_on_public_demo() -> None:
+    """Refuse a route that would let one visitor change the demo for the next.
+
+    A dependency, so the routes it guards say so where they are declared. On
+    any other deployment it does nothing at all.
+    """
+    from .config import PUBLIC_DEMO_LOCKED, public_demo
+    if public_demo():
+        raise HTTPException(status.HTTP_403_FORBIDDEN, PUBLIC_DEMO_LOCKED)
+
+
 def patient_in_reach(db, patient_id: str, user):
     """The patient, if this worker has any business with her. 404 otherwise.
 

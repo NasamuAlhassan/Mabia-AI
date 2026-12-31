@@ -213,7 +213,7 @@ def test_the_man_she_named_is_first_and_the_screen_says_why(client, auth, db):
     top = client.get("/api/drivers/for-patient/" + patient.id,
                      headers=auth).json()["queue"][0]
     assert top["phone"] == named.phone
-    assert top["why"] == "She named him herself"
+    assert top["why"] == "She named this driver herself"
 
 
 def test_her_own_community_outranks_the_next_village(client, auth, db):

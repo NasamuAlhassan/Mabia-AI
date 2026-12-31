@@ -18,6 +18,17 @@ engine falls back to spoken English, so the flow is always testable.
 LANGUAGES = ["dagbani", "kusaal", "frafra", "gonja", "twi", "ewe", "hausa",
              "english"]
 
+# How each is written for a person. The keys above are what the code stores.
+LANGUAGE_LABELS = {
+    "dagbani": "Dagbani", "kusaal": "Kusaal", "frafra": "Frafra",
+    "gonja": "Gonja", "twi": "Twi", "ewe": "Ewe", "hausa": "Hausa",
+    "english": "English",
+}
+
+
+def language_label(key: str) -> str:
+    return LANGUAGE_LABELS.get(key or "", (key or "").replace("_", " ").title())
+
 # --- danger signs asked on every call ---------------------------------------
 # Five questions, single keypress each. These are the ones where waiting for a
 # second signal costs a life.

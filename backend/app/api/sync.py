@@ -10,7 +10,7 @@ import math
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.orm import Session
 
 from .. import events as ev
@@ -23,15 +23,33 @@ from .. import phones
 router = APIRouter(prefix="/api/sync", tags=["sync"])
 
 
+# The most one queued event may carry. An enrolment or a visit is a few
+# hundred bytes; this is generous, and it is a ceiling where there was none --
+# the payload is stored as it arrives.
+MAX_EVENT_PAYLOAD = 16 * 1024
+
+
 class EventIn(BaseModel):
-    event_id: str
-    patient_id: Optional[str] = None
-    event_type: str
+    event_id: str = Field(min_length=1, max_length=64)
+    patient_id: Optional[str] = Field(default=None, max_length=64)
+    event_type: str = Field(min_length=1, max_length=60)
     payload: Dict[str, Any] = {}
     occurred_at: dt.datetime
     recorded_at: Optional[dt.datetime] = None
-    device_id: str = "web"
+    device_id: str = Field(default="web", max_length=64)
     seq: int = 0
+
+    @field_validator("payload")
+    @classmethod
+    def _of_a_sane_size(cls, payload):
+        import json
+        try:
+            size = len(json.dumps(payload, default=str))
+        except (TypeError, ValueError):
+            raise ValueError("An event's details must be plain data.")
+        if size > MAX_EVENT_PAYLOAD:
+            raise ValueError("An event's details are at most 16 kB.")
+        return payload
 
 
 class PushIn(BaseModel):
@@ -265,9 +283,15 @@ def push(body: PushIn, db: Session = Depends(get_db),
             accepted += 1
             # A report made before her last case was closed was part of what
             # a person has already dealt with, however late it arrives.
+            #
+            # Before, strictly. A report stamped with the very instant the
+            # case closed is not an old one, and on a clock that ticks every
+            # millisecond or so -- Windows, and some containers -- "the same
+            # instant" is what a report made straight after the close looks
+            # like. Dropping those lost real reports at random.
             stored = db.get(Event, item.event_id) if patient_id else None
             if stored is not None and (closed[patient_id] is None
-                                       or stored.occurred_at > closed[patient_id]):
+                                       or stored.occurred_at >= closed[patient_id]):
                 reported.setdefault(patient_id, set()).update(
                     _reported(item.event_type, payload))
         if patient_id:

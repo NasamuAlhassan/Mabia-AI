@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, get } from '../api'
 import { cache } from '../db'
 import * as I from '../components/Icons'
+import { serverTime } from './time.js'
 
 // Cache-first reads, with the age on screen.
 //
@@ -22,7 +23,9 @@ export function useData(path, { interval = 0, enabled = true } = {}) {
   const alive = useRef(true)
   const seq = useRef(0)
 
-  const reload = useCallback(async ({ quiet = false, attempt = 0 } = {}) => {
+  // `strict` makes a failed request throw as well as show: the shell uses it
+  // to find out whether the server is really there before saying so.
+  const reload = useCallback(async ({ quiet = false, attempt = 0, strict = false } = {}) => {
     if (!enabled) return
     const mine = ++seq.current
     if (!quiet) setLoading(true)
@@ -48,7 +51,7 @@ export function useData(path, { interval = 0, enabled = true } = {}) {
       if (attempt < 2 && worthRetrying) {
         await new Promise(r => setTimeout(r, 400 * (attempt + 1)))
         if (!alive.current) return
-        return reload({ quiet, attempt: attempt + 1 })
+        return reload({ quiet, attempt: attempt + 1, strict })
       }
 
       const cached = await cache.get(path).catch(() => null)
@@ -58,6 +61,7 @@ export function useData(path, { interval = 0, enabled = true } = {}) {
       } else {
         setError(e)
       }
+      if (strict) throw e
     } finally {
       if (alive.current && mine === seq.current) setLoading(false)
     }
@@ -98,7 +102,7 @@ export function ago(timestamp) {
   // Accepts a millisecond number or an ISO string. It only ever received the
   // first, so the day a server timestamp reached it the screen read
   // "NaN days ago" beside an open emergency.
-  const at = typeof timestamp === 'number' ? timestamp : Date.parse(timestamp)
+  const at = serverTime(timestamp)
   if (Number.isNaN(at)) return 'unknown'
   const seconds = Math.max(0, Math.round((Date.now() - at) / 1000))
   if (seconds < 45) return 'just now'
@@ -135,13 +139,13 @@ export function Failed({ error, onRetry }) {
   return (
     <div className="notice bad" role="alert">
       <strong>{offline ? 'No connection' : 'Could not load this'}</strong>
-      <div className="tiny" style={{ marginTop: 4 }}>
+      <div className="tiny mt-1">
         {offline
           ? 'Nothing has been saved on this device yet, so there is nothing to show.'
           : error?.message}
       </div>
       {onRetry && (
-        <button className="small" style={{ marginTop: 8 }} onClick={onRetry}>
+        <button className="small mt-2" onClick={onRetry}>
           Try again
         </button>
       )}

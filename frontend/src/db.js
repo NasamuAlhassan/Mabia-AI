@@ -165,6 +165,8 @@ export const cache = {
   async get(key) {
     return vault.open(await tx(CACHE, 'readonly', s => s.get(key)))
   },
+  // Everything read so far, forgotten. Used when somebody signs out.
+  async clear() { return tx(CACHE, 'readwrite', s => s.clear()) },
 }
 
 // One id per browser, not per user: two people often share one CHPS login, and

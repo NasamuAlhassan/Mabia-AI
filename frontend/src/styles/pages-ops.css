@@ -1,0 +1,199 @@
+/* Screens about running the service: transport, reports, settings, the
+   language workbench, and signing in. */
+
+/* ── Transport ──────────────────────────────────────────────────────
+ *
+ * The coverage map. Not a geographic one: no driver in this system has
+ * coordinates, because riders in villages carry feature phones that report
+ * nothing. What the second delay is about is time, so time is the axis: each
+ * community sits where its furthest household sits, and what is registered
+ * there to carry a woman out sits beside it.
+ */
+
+.tmap { padding: 4px 0 0; }
+.tmap__row {
+  display: grid; grid-template-columns: 150px 1fr 150px; align-items: center; gap: 12px;
+  padding: 13px 20px; border-bottom: 1px solid var(--line-soft);
+}
+.tmap__row:last-of-type { border-bottom: 0; }
+.tmap__label { font: 600 15px/20px var(--font); }
+.tmap__label small { display: block; font-weight: 400; color: var(--muted); font-size: 13px; line-height: 18px; margin-top: 2px; }
+.tmap__track { position: relative; height: 22px; border-bottom: 2px solid var(--line); }
+/* A bad road is half of why the second delay exists, so the line itself is
+   broken. Deliberately not amber: at two pixels amber reads as red, and red
+   here means an emergency is live right now. The word in the label carries
+   the colour instead. */
+.tmap__track.rough { border-bottom-style: dashed; border-bottom-color: var(--ink-2); }
+.tmap__label .rough { color: var(--medium); font-weight: 600; }
+.tmap__marker { position: absolute; bottom: -5px; left: var(--at, 0%); }
+.tmap__dot { display: block; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: var(--green); border: 2px solid var(--pane-solid); }
+.tmap__min { position: absolute; bottom: 13px; left: 0; transform: translateX(-50%); font: 600 12px/16px var(--font); color: var(--ink-2); white-space: nowrap; }
+/* A label is centred on its mark, except at the two ends of the line, where a
+   centred label would hang off it. */
+.tmap__min[data-align="start"], .tmap__ticks span[data-align="start"] { transform: none; }
+.tmap__min[data-align="end"], .tmap__ticks span[data-align="end"] { transform: translateX(-100%); }
+.tmap__unknown { position: absolute; bottom: 3px; left: 0; font-size: 13px; color: var(--muted); font-style: italic; }
+/* Red only here, and only for a village with women in it and nothing that can
+   carry one of them out. */
+.tmap__row.uncovered .tmap__label { color: var(--emergency-700); }
+.tmap__row.uncovered .tmap__dot { background: var(--emergency); }
+.tmap__row.uncovered .tmap__min { color: var(--emergency-700); }
+.tmap__count { text-align: right; font-size: 13px; line-height: 18px; }
+.tmap__vehicles { color: var(--ink-2); }
+.tmap__vehicles small { display: block; color: var(--muted); font-size: 12px; line-height: 16px; }
+.tmap__axis { display: grid; grid-template-columns: 150px 1fr 150px; gap: 12px; padding: 6px 20px 14px; }
+.tmap__ticks { position: relative; height: 14px; }
+.tmap__ticks span { position: absolute; top: 0; left: var(--at, 0%); transform: translateX(-50%); font-size: 12px; line-height: 14px; color: var(--muted); white-space: nowrap; }
+@media (max-width: 700px) {
+  /* The label and the vehicles stack above and below the line rather than
+     squeezing the one thing the row exists to show. */
+  .tmap__row, .tmap__axis { grid-template-columns: 1fr; gap: 6px; }
+  .tmap__count { text-align: left; }
+  .tmap__axis { padding-top: 0; }
+}
+
+/* A driver: a person and a vehicle, and how often the call is answered. */
+.tile.driver::before { display: none; }
+.tile.driver { padding-left: 18px; }
+.tile.driver.retired { opacity: .7; }
+
+/* A heading on the wallpaper with its one action beside it. */
+.band-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 26px 0 12px; text-shadow: var(--text-shadow); }
+.band-row .band-head { margin: 0; }
+
+/* Where the driver says they are: one line, no wider than a sentence. */
+.run-note { max-width: 640px; }
+
+/* A bar whose length is a value: set --at on it. */
+.funnel-bar.scaled { width: var(--at, 0%); }
+
+/* ── Reports ────────────────────────────────────────────────────────── */
+
+/* A section that opens: the chevron turns, and there is no marker glyph. */
+.fold > summary { display: flex; align-items: center; gap: 8px; list-style: none; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary > svg { flex: 0 0 auto; color: var(--muted); transition: transform .3s var(--ease); }
+.fold[open] > summary > svg { transform: rotate(90deg); }
+.stable { margin-top: 24px; }
+.stable > summary { text-shadow: var(--text-shadow); margin-bottom: 4px; }
+.stable > summary > svg { color: inherit; }
+
+/* Readings along a line: the oldest at the top, the latest in colour, and a
+   dashed mark where concern starts. Amber, not red: red is for an emergency
+   that is live now. */
+.spark { margin: 12px 0; }
+.spark-head { display: flex; align-items: center; gap: 8px; font-size: 13px; line-height: 18px; }
+.spark-trend { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
+.spark-trend.down { color: var(--medium); }
+.spark-trend.up { color: var(--low); }
+.spark-line { position: relative; height: 30px; margin: 6px 0 4px; border-bottom: 1px solid var(--line-strong); }
+.spark-mark { position: absolute; top: 0; bottom: 0; left: var(--at, 0%); border-left: 1px dashed var(--medium); }
+.spark-dot {
+  position: absolute; left: var(--at, 0%); top: calc(4px + var(--i, 0) * 5px);
+  width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: var(--line-strong);
+}
+.spark-dot.last { background: var(--green); }
+.spark-dot.last.low { background: var(--medium); }
+
+/* A question answered with chips: the question is the group's name. */
+.choices { border: 0; padding: 0; margin: 0 0 16px; min-width: 0; }
+.choices legend { padding: 0; margin-bottom: 8px; font: 600 13px/18px var(--font); color: var(--ink-2); }
+.bench-when { gap: 12px 16px; margin-bottom: 14px; }
+.bench-when .field { margin-bottom: 0; }
+/* A closing line on the wallpaper, under the last pane. */
+.view > p.caveat { margin-top: 14px; }
+
+/* ── Settings ───────────────────────────────────────────────────────── */
+
+/* The way in to the demo phones: one row, the whole of it a link. */
+.demo-row { width: auto; padding: 0; text-decoration: none; }
+.demo-row .t { color: var(--ink); }
+.demo-row .chev { transition: transform .4s var(--spring); }
+.demo-row:hover .chev { transform: translateX(3px); }
+
+/* The real phone line: one pane that stays closed until it is wanted. */
+.line > summary { gap: 12px; padding: 0 0 20px; }
+.line > summary:hover { color: inherit; }
+.line > summary .t { display: block; font: 600 16px/21px var(--font); letter-spacing: -.015em; }
+.line > summary .s { display: block; margin-top: 2px; font: 400 13px/18px var(--font); color: var(--muted); }
+.line h3 { margin: 22px 0 12px; }
+.line .help { max-width: 640px; }
+.line section .notice { margin-top: 12px; max-width: 640px; }
+.field label .badge { margin-left: 8px; }
+
+/* What is in place for a real line, and what is missing. */
+.checks { list-style: none; margin: 0 0 8px; padding: 0; }
+.checks li { display: flex; align-items: flex-start; gap: 10px; padding: 9px 0; font-size: 15px; line-height: 20px; }
+.checks li + li { border-top: 1px solid var(--line-soft); }
+.checks strong, .checks .muted { display: block; }
+.checks .muted { font-size: 13px; line-height: 18px; }
+
+.save-row { margin-top: 18px; }
+
+/* ── The language workbench ─────────────────────────────────────────── */
+
+/* A heading inside a tab still sits on the wallpaper. */
+.view > .band-head { text-shadow: var(--text-shadow); }
+
+/* The bench: a sentence in and speech out, a voice in and words out. */
+.bench { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line-soft); }
+.bench h3 { margin-bottom: 12px; }
+.bench > .field { max-width: 320px; }
+.bench textarea { min-height: 72px; }
+.bench .choices { margin-bottom: 0; }
+.bench-out { display: grid; gap: 8px; margin-top: 14px; }
+.bench-out audio { width: 100%; max-width: 420px; height: 36px; }
+.waiting { display: flex; align-items: center; gap: 10px; margin-top: 14px; font-size: 14px; line-height: 20px; color: var(--ink-2); }
+.waiting .spin { flex: 0 0 auto; }
+
+/* The lines to show: the groups on the left, the one filter on the right. */
+.voice-filter { margin: 18px 0 12px; }
+
+/* One line of the script: its name, its English, its wording, its voice. */
+.phrase { display: grid; gap: 6px; }
+.list > .phrase { padding: 16px 0; }
+.phrase-top { display: flex; align-items: center; gap: 8px; }
+.phrase-key { font: 500 12px/16px var(--font-mono); color: var(--muted); overflow-wrap: anywhere; }
+.phrase-english { color: var(--muted); font-size: 14px; line-height: 20px; }
+.phrase-local { font: 500 17px/24px var(--font); letter-spacing: -.01em; }
+.phrase-edit { display: grid; gap: 8px; max-width: 640px; }
+.phrase-edit label { margin-bottom: 0; }
+.phrase-acts { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin-top: 4px; }
+.phrase-acts .quiet { padding-left: 10px; padding-right: 10px; }
+@media (max-width: 560px) {
+  .phrase-acts .spacer { flex-basis: 100%; height: 0; }
+  .voice-filter .spacer { display: none; }
+}
+
+/* A text message in a list. Used by the old test-calls screen; kept for the
+   demo phones. */
+.sms { padding: 14px 0; border-top: 1px solid var(--line-soft); font-size: 14px; line-height: 20px; }
+.sms:first-of-type { border-top: 0; }
+.sms .row { margin-bottom: 4px; }
+
+/* ── Signing in ─────────────────────────────────────────────────────── */
+
+.auth { min-height: 100dvh; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); align-items: stretch; }
+.auth-story { padding: 48px 56px; display: flex; flex-direction: column; justify-content: space-between; gap: 40px; text-shadow: var(--w-shadow); }
+.auth-story h1 { font: 700 clamp(34px, 4.2vw, 52px)/1.06 var(--font-display); letter-spacing: -.025em; margin: 0 0 18px; max-width: 16ch; }
+.auth-story p { color: var(--ink-2); font: 400 17px/24px var(--font); max-width: 46ch; margin: 0; }
+.auth-story .eyebrow { margin-bottom: 14px; }
+.auth-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; max-width: 46ch; }
+.auth-steps li { display: flex; gap: 14px; align-items: baseline; color: var(--ink-2); font-size: 15px; line-height: 21px; }
+.auth-steps b { font: 600 13px/18px var(--font); font-variant-numeric: tabular-nums; color: var(--ink); flex: 0 0 64px; white-space: nowrap; }
+.auth-form { display: grid; place-items: center; padding: 32px 24px; }
+.auth-box { width: 100%; max-width: 420px; padding: 30px 28px 28px; border-radius: 30px; }
+.auth-box .brand-m { display: none; }
+.auth-box .brand { text-shadow: none; }
+.auth-dev { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line-soft); }
+.auth-box h2 { font: 700 28px/34px var(--font-display); letter-spacing: -.018em; margin: 0 0 6px; }
+.pin-wrap { position: relative; }
+.pin-wrap input { padding-right: 72px; }
+.pin-wrap button { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); min-height: 34px; padding: 4px 12px; font-size: 13px; background: none; color: var(--green-ink); }
+.pin-wrap button:hover { background: var(--fill); }
+.pin-wrap button:active:not(:disabled) { transform: translateY(-50%) scale(.96); }
+@media (max-width: 900px) {
+  .auth { grid-template-columns: 1fr; }
+  .auth-story { display: none; }
+  .auth-box .brand-m { display: flex; margin-bottom: 24px; }
+}

@@ -1,35 +1,25 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import { ApiError, post } from '../api'
-import { outbox } from '../db'
+import { isOffline, post } from '../api'
 
 // An action that must never fail silently.
 //
-// The worst bug in the previous build was here: "Confirm emergency and call a
-// driver" was a bare `await post()` with no try, no catch and no queue. Offline
-// it threw into a void, the button did nothing visible, and the CHO tapped it
-// again — while a woman was bleeding. Meanwhile the same screen carried the
-// sentence "Nothing dispatches until a person confirms it. That is the gate."
-//
-// So this component makes these guarantees:
-//   1. It always says what happened — sent, queued, or failed with a reason.
-//   2. Offline it writes to the outbox instead of throwing, and says so.
-//   3. It cannot be double-fired: it disables itself while in flight.
-//   4. An irreversible action asks for a deliberate hold rather than a tap,
+//   1. It always says what happened: done, or not done and why.
+//   2. It cannot be fired twice: it disables itself while in flight.
+//   3. An irreversible action asks for a deliberate hold rather than a tap,
 //      because the button sits under a scrolling thumb. The hold is visible (a
 //      fill crosses the button), it works from the keyboard (hold Space or
-//      Enter), and a tap that is too short is answered, not ignored — a press
-//      that does nothing and says nothing is how someone ends up pressing it
-//      six times.
+//      Enter), and a press that is too short is answered, not ignored.
+//
+// Nothing here is queued for later. Offline, it says the action was not sent
+// and leaves the button ready to try again.
 
 const TAP_MS = 250       // shorter than this is a tap, not a hold attempt
 
 export default function CriticalAction({
   path, body, label, busyLabel = 'Sending…', doneLabel = 'Done',
-  holdHint = true,
-  className = 'primary wide', onDone, queueAs = null, holdMs = 0,
-  confirm = null,
+  className = 'primary wide', onDone, holdMs = 0, disabled = false,
 }) {
-  const [state, setState] = useState('idle')   // idle | busy | done | queued | failed
+  const [state, setState] = useState('idle')   // idle | busy | done | failed
   const [message, setMessage] = useState('')
   const [progress, setProgress] = useState(0)
   const [tooShort, setTooShort] = useState(false)
@@ -40,30 +30,20 @@ export default function CriticalAction({
   useEffect(() => () => cancelAnimationFrame(frame.current), [])
 
   async function fire() {
-    if (state === 'busy' || state === 'done') return
-    if (confirm && !window.confirm(confirm)) return
+    if (disabled || state === 'busy' || state === 'done') return
     setState('busy'); setMessage('')
     try {
       const out = await post(path, body)
       setState('done')
-      setMessage(`${doneLabel} · ${new Date().toLocaleTimeString([], {
+      setMessage(`${doneLabel} at ${new Date().toLocaleTimeString([], {
         hour: '2-digit', minute: '2-digit' })}`)
       navigator.vibrate?.(60)
       onDone?.(out)
     } catch (e) {
-      const offline = e instanceof ApiError && e.status === 0
-      if (offline && queueAs) {
-        await outbox.add({ ...queueAs, occurred_at: new Date().toISOString() })
-        setState('queued')
-        setMessage('No signal — queued on this phone. It will send by itself '
-                   + 'when you have a bar.')
-        onDone?.(null)
-      } else {
-        setState('failed')
-        setMessage(offline
-          ? 'No signal, and this action cannot be queued. Try again in coverage.'
-          : e.message)
-      }
+      setState('failed')
+      setMessage(isOffline(e)
+        ? 'No connection, so this was not sent. Try again when you have signal.'
+        : e.message)
     }
   }
 
@@ -75,7 +55,7 @@ export default function CriticalAction({
   }
 
   function startHold() {
-    if (frame.current || state === 'busy' || state === 'done' || state === 'queued') return
+    if (frame.current || disabled || state === 'busy' || state === 'done') return
     setTooShort(false)
     started.current = performance.now()
     frame.current = requestAnimationFrame(step)
@@ -94,7 +74,7 @@ export default function CriticalAction({
 
   const holding = holdMs > 0
   const busy = state === 'busy'
-  const settled = state === 'done' || state === 'queued'
+  const done = state === 'done'
   const pct = Math.round(progress * 100)
 
   const holdProps = holding ? {
@@ -113,25 +93,22 @@ export default function CriticalAction({
   return (
     <div className="critical">
       <button
+        type="button"
         className={`${className} ${holding ? 'holdable' : ''}`}
-        disabled={busy || settled}
+        disabled={disabled || busy || done}
         aria-busy={busy || undefined}
         {...holdProps}
       >
         {holding && (
-          <span className="hold-fill" aria-hidden="true"
-                style={{ transform: `scaleX(${progress})` }} />
+          <span className="hold-fill" aria-hidden="true" style={{ '--hold': progress }} />
         )}
         <span className="hold-label">
           {busy && <span className="spin" />}
-          {busy ? busyLabel
-            : state === 'done' ? doneLabel
-            : state === 'queued' ? 'Queued'
-            : label}
+          {busy ? busyLabel : done ? doneLabel : label}
         </span>
       </button>
 
-      {holding && holdHint && !settled && !busy && (
+      {holding && !done && !busy && (
         <div id={hintId} className={`hold-hint ${tooShort ? 'nudge' : ''}`}
              role={tooShort ? 'status' : undefined}>
           {progress > 0 ? `Keep holding… ${pct}%`
@@ -139,17 +116,28 @@ export default function CriticalAction({
             : 'Press and hold'}
         </div>
       )}
-      {holding && !holdHint && <span id={hintId} className="sr-only">
-        Press and hold, or hold Space or Enter, to confirm.
-      </span>}
 
       {message && (
-        <div className={`notice ${state === 'failed' ? 'bad'
-                          : state === 'queued' ? 'warn' : 'ok'}`}
-             role="status" style={{ marginTop: 8, marginBottom: 0 }}>
+        <div className={`notice critical-result ${state === 'failed' ? 'bad' : 'ok'}`}
+             role="status">
           {message}
         </div>
       )}
     </div>
+  )
+}
+
+// Confirming an emergency texts her family and rings a driver. It is worded
+// the same wherever it appears, so the button never promises less than it does.
+export function ConfirmEmergency({ id, onDone }) {
+  return (
+    <CriticalAction
+      path={`/api/emergencies/${id}/validate`}
+      label="Confirm and call a driver"
+      busyLabel="Calling a driver…"
+      doneLabel="Confirmed"
+      className="danger wide"
+      holdMs={700}
+      onDone={onDone} />
   )
 }

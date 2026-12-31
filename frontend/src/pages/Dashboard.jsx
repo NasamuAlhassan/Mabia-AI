@@ -1,50 +1,18 @@
 import { Link, useNavigate } from 'react-router-dom'
-import { useData, Failed, Skeleton, ago } from '../lib/data'
-import CriticalAction from '../lib/CriticalAction'
+import { useData, Empty, Failed, Skeleton, ago } from '../lib/data'
+import { ConfirmEmergency } from '../lib/CriticalAction'
 import { display as phone } from '../phone'
 import { user as storedUser } from '../api'
 import * as I from '../components/Icons'
+import { reasonLabel, emergencyState, todayISO, LoadFailed, Stale } from '../lib/care'
 
-// The day, in the order it should be worked.
+// The day, in the order it should be worked: an open emergency first, then
+// the women at high risk, then what is due.
 //
-// Sections are numbered because a worker and her supervisor need to refer to
-// the same thing out loud over a bad line -- "look at two" is faster and less
-// ambiguous than "the tasks card". Urgency is carried by ink coverage and
-// position first and colour second, so the triage survives greyscale, a bad
-// projector, and a red-green colour-blind judge.
+// Urgency is carried by position and weight before colour, so the order still
+// reads in greyscale and in direct sun.
 
-const REASONS = {
-  'sign.bleeding': 'Severe vaginal bleeding',
-  'sign.convulsions': 'Convulsions or fits',
-  'sign.severe_headache': 'Severe headache, blurred vision',
-  'sign.reduced_fetal_movement': 'Baby moving much less',
-  'sign.water_broken': 'Waters broken without labour',
-  'sign.severe_abdominal_pain': 'Severe abdominal pain',
-  'sign.difficulty_breathing': 'Difficulty breathing',
-  'sign.unconscious': 'Loss of consciousness',
-  'sign.fever': 'Fever',
-  'sign.swelling': 'Swollen face and hands',
-  'sign.severe_vomiting': 'Persistent vomiting',
-  'muac.mother_low': 'Her arm measure is low',
-  'muac.child_moderate': 'Child’s arm measure is low',
-  'muac.child_severe': 'Child severely malnourished',
-  'diet.persistently_low': 'Poor diet twice running',
-  'ifa.not_adherent': 'Not taking iron tablets',
-  'contact.unreachable': 'No answer three times',
-  'access.remote': 'Far from care on a poor road',
-  'access.unknown': 'Distance to care not recorded',
-  'access.slow': 'A long way from care',
-  'emergency.open': 'Emergency still open',
-  'hotline.nurse_unreachable': 'Could not reach a nurse',
-  'call.hotline_unfinished': 'Rang the hotline, no answers taken',
-  'call.hotline_unfinished_shared_phone':
-    'Someone on this shared phone rang the hotline',
-}
-
-export const reasonLabel = (code) => REASONS[code] || code
-
-const RISK_PILL = { red: 'high', amber: 'medium', green: 'low' }
-const RISK_WORD = { red: 'HIGH', amber: 'MEDIUM', green: 'LOW' }
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 
 export default function Dashboard() {
   const navigate = useNavigate()
@@ -53,271 +21,328 @@ export default function Dashboard() {
   const contacts = useData('/api/contacts/due', { interval: 60000 })
   const metrics = useData('/api/metrics', { interval: 120000 })
 
-  if (list.loading && !list.data) return <Skeleton rows={5} />
-  if (!list.data) return <Failed error={list.error} onRetry={list.reload} />
-
-  const patients = list.data.patients || []
-  const high = patients.filter(p => p.risk_level === 'red')
-  const open = (emergencies.data || []).filter(
-    e => e.status === 'pending_validation')
-  const due = contacts.data?.due || []
-
   const hour = new Date().getHours()
   const first = (storedUser.get()?.name || '').split(' ')[0]
   const greeting = `Good ${hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'}${first ? `, ${first}` : ''}`
-  const today = new Date(); today.setHours(0, 0, 0, 0)
-  const overdue = due.filter(c => c.due_date && new Date(c.due_date) < today)
-  const lead = open.length
-    ? `${open.length} ${open.length === 1 ? 'emergency is' : 'emergencies are'} waiting for you to respond.`
-    : high.length
-      ? `${high.length} ${high.length === 1 ? 'woman is' : 'women are'} at high risk. No emergency is open.`
-      : 'No emergency is open and nobody is at high risk.'
+
+  if (!list.data) {
+    return (
+      <>
+        <h1 className="title">{greeting}</h1>
+        {list.loading
+          ? <Skeleton rows={5} />
+          : <Failed error={list.error} onRetry={() => list.reload()} />}
+      </>
+    )
+  }
+
+  const loads = [list, emergencies, contacts, metrics]
+  const stale = loads.some(l => l.error && l.data)
+
+  const patients = list.data.patients || []
+  const high = patients.filter(p => p.risk_level === 'red')
+
+  // Every emergency that is not closed: the one list this screen counts from.
+  const open = emergencies.data || []
+  const toConfirm = open.filter(e => e.status === 'pending_validation')
+  const noDriver = open.filter(e => e.status === 'no_transport')
+
+  const today = todayISO()
+  const due = contacts.data?.due || []
+  const overdue = due.filter(c => c.due_date && c.due_date < today)
+
+  // One sentence on what matters most. It says nothing about emergencies
+  // until they have loaded: the card below reports a load that failed.
+  const atRisk = high.length
+    ? `${plural(high.length, 'woman is', 'women are')} at high risk.`
+    : 'Nobody is at high risk.'
+  const lead = !emergencies.data ? atRisk
+    : toConfirm.length
+      ? `${plural(toConfirm.length, 'emergency is', 'emergencies are')} waiting for you to confirm.`
+      : noDriver.length
+        ? `${plural(noDriver.length, 'emergency has', 'emergencies have')} no driver. Arrange transport now.`
+        : open.length
+          ? `${plural(open.length, 'emergency is', 'emergencies are')} still open.`
+          : high.length
+            ? `${atRisk} No emergency is open.`
+            : 'No emergency is open and nobody is at high risk.'
+
+  const reloadEmergencies = () => { emergencies.reload(); list.reload() }
 
   return (
     <>
       <h1 className="title">{greeting}</h1>
-      <p className="sub" style={{ marginBottom: 20 }}>{lead}</p>
+      <p className="sub">{lead}</p>
+
+      {stale && <Stale onRetry={() => loads.forEach(l => l.reload())} />}
 
       <div className="plate" role="group" aria-label="Today at a glance">
         <div>
-          <div className="k">Emergencies</div>
-          <div className={`n ${open.length ? 'alarm' : ''}`}>{open.length}</div>
-          <div className="s">{open.length ? 'Open, waiting on you' : 'None open'}</div>
+          <div className="k">Emergencies open</div>
+          <div className={`n ${open.length ? 'alarm' : ''}`}>
+            {emergencies.data ? open.length : '—'}
+          </div>
+          <div className="s">
+            {!emergencies.data ? (emergencies.error ? 'Not loaded' : 'Loading')
+              : toConfirm.length ? `${toConfirm.length} to confirm`
+              : noDriver.length ? `${noDriver.length} without a driver`
+              : open.length ? 'All confirmed' : 'None'}
+          </div>
         </div>
         <div>
           <div className="k">High risk</div>
           <div className="n">{high.length}</div>
-          <div className="s">{high.length ? 'Seen first' : 'All closed'}</div>
+          <div className="s">of {plural(patients.length, 'woman', 'women')}</div>
         </div>
         <div>
-          <div className="k">Overdue</div>
-          <div className="n">{overdue.length}</div>
-          <div className="s">visits, of {due.length} due</div>
+          <div className="k">Contacts overdue</div>
+          <div className="n">{contacts.data ? overdue.length : '—'}</div>
+          <div className="s">
+            {contacts.data ? `of ${due.length} due` : contacts.error ? 'Not loaded' : 'Loading'}
+          </div>
         </div>
       </div>
 
-      {/* 1. Whoever must be seen first, taking the top of the screen. */}
-      <div className="card">
-        <div className={`card-head ${high.length ? 'alarm' : ''}`}>
-          <I.People size={16} />
-          1. High-risk patients
-          <span className="spacer" />
-          <span className={`count-badge ${high.length ? '' : 'quiet'}`}>
-            {high.length}
-          </span>
-        </div>
-        {high.length === 0 ? (
-          <div className="card-body muted tiny">
-            Nobody is at high risk right now. That is the result, not an empty
-            screen — it means every red case has been closed by a human.
-          </div>
-        ) : (
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Name</th><th>Risk level</th><th>Reason</th>
-                <th>Distance</th><th />
-              </tr>
-            </thead>
-            <tbody>
-              {high.map(p => (
-                <tr key={p.id} className="clickable"
-                    onClick={() => navigate(`/patients/${p.id}`)}>
-                  <td data-label="Name">
-                    <Link className="rowlink who" to={`/patients/${p.id}`}
-                          onClick={e => e.stopPropagation()}>{p.name}</Link>
-                  </td>
-                  <td data-label="Risk level"><span className="pill high">HIGH</span></td>
-                  <td data-label="Reason">{(p.reason_codes || []).map(reasonLabel).join(' · ')
-                       || 'Danger signs reported'}</td>
-                  <td data-label="Distance">{p.minutes_to_facility != null
-                        ? `${p.minutes_to_facility} min away`
-                        : <span className="muted">Not recorded</span>}</td>
-                  <td className="chev"><I.Chevron /></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
-
-      <div className="grid g3" style={{ marginTop: 16 }}>
-        {/* 2. Today */}
-        <div className="card">
-          <div className="card-head">
-            <I.Calendar size={16} /> 2. Today’s tasks
-          </div>
+      {!emergencies.data && emergencies.error && (
+        <section className="card">
           <div className="card-body">
-            <div className="taskgroup">
-              Visits due <span className="count-badge quiet">{due.length}</span>
-              {overdue.length > 0 && (
-                <span className="pill medium">{overdue.length} overdue</span>
-              )}
-            </div>
-            {due.length === 0 && (
-              <div className="muted tiny">Nothing due.</div>
-            )}
-            <div className="tasklist">
-              {due.slice(0, 6).map(c => (
-                <div className="taskrow" key={c.contact_id}>
-                  <span className={`when ${c.due_date && new Date(c.due_date) < today ? 'late' : ''}`}>
-                    {c.due_date ? new Date(c.due_date).toLocaleDateString(
-                      undefined, { day: '2-digit', month: 'short' }) : '—'}
-                  </span>
-                  <span>
-                    <span className="what">{c.name}</span>
-                    <span className="why" style={{ display: 'block' }}>
-                      {c.community} · antenatal contact, week {c.week}
-                    </span>
-                  </span>
-                </div>
-              ))}
-            </div>
+            <LoadFailed what="the emergencies" error={emergencies.error}
+                        onRetry={emergencies.reload} />
           </div>
-          <div className="card-foot">
-            <Link to="/visits">View full schedule →</Link>
-          </div>
-        </div>
+        </section>
+      )}
 
-        {/* 3. Emergencies waiting on a human */}
-        <div className="card">
-          <div className={`card-head ${open.length ? 'alarm' : ''}`}>
-            <I.Radio size={16} /> 3. Incoming emergencies
-            <span className="spacer" />
-            <span className={`count-badge ${open.length ? '' : 'quiet'}`}>
-              {open.length}
-            </span>
+      {open.length > 0 && (
+        <section className="card" aria-labelledby="dash-emergencies">
+          <div className="card-head alarm">
+            <I.Warning size={16} />
+            <h2 id="dash-emergencies">Open emergencies</h2>
           </div>
-          <div className="card-body">
-            {open.length === 0 && (
-              <div className="muted tiny">
-                Nothing waiting for you. An emergency appears here the moment a
-                danger sign is reported, and stays until you confirm it.
-              </div>
-            )}
+          <div className="card-body emgrid">
             {open.map(em => (
-              <div className="emcard" key={em.id}>
-                <div className="top">
-                  <span className="at">{ago(em.created_at)}</span>
-                  <span className="who">{em.patient?.name}</span>
-                  <span className="spacer" />
-                  <span className="pill high">HIGH RISK</span>
-                </div>
-                <div className="what">
-                  {(em.reasons || []).map(reasonLabel).join(' · ')
-                   || 'Danger signs reported'}
-                </div>
-                <div className="far">
-                  {em.patient?.community}
-                  {em.patient?.phone ? ` · ${phone(em.patient.phone)}` : ''}
-                </div>
-                {em.status === 'no_transport' && (
-                  <div className="notice bad tiny" style={{ marginBottom: 10 }}>
-                    No driver accepted. Arrange transport yourself — the family
-                    has already been told one is coming.
-                  </div>
-                )}
-                {em.alert_failed && (
-                  <div className="notice bad tiny" style={{ marginBottom: 10 }}>
-                    The text message to her health worker did not send. Reach
-                    her another way.
-                  </div>
-                )}
-                <div className="acts">
-                  <CriticalAction
-                    path={`/api/emergencies/${em.id}/validate`}
-                    label="Respond"
-                    busyLabel="Calling…"
-                    doneLabel="Confirmed"
-                    className="danger"
-                    holdMs={700}
-                    onDone={() => { emergencies.reload(); list.reload() }} />
-                  <button onClick={() => navigate(`/patients/${em.patient?.id}`)}>
-                    Open record
-                  </button>
-                </div>
-              </div>
+              <EmergencyCard key={em.id} em={em} onDone={reloadEmergencies} />
             ))}
           </div>
-          <div className="card-foot">
-            <Link to="/visits/facility">View all emergencies →</Link>
-          </div>
-        </div>
+        </section>
+      )}
 
-        {/* 4. The things she starts rather than responds to */}
-        <div className="card">
-          <div className="card-head">
-            <I.Bolt size={16} /> 4. Quick actions
+      <section className="card" aria-labelledby="dash-high">
+        <div className="card-head">
+          <I.People size={16} />
+          <h2 id="dash-high">High risk</h2>
+        </div>
+        {high.length === 0 ? (
+          <div className="card-body">
+            <Empty title="Nobody is at high risk">
+              Everyone else is listed under Patients.
+            </Empty>
           </div>
-          <div className="card-body" style={{ paddingTop: 4, paddingBottom: 4 }}>
-            <button className="quickrow" onClick={() => navigate('/patients')}>
-              <span className="ic red"><I.Warning size={18} /></span>
+        ) : (
+          <div className="tablewrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Name</th><th>Why</th><th>Pregnancy</th><th>From care</th>
+                  <th><span className="sr-only">Open</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {high.map(p => (
+                  <tr key={p.id} className="clickable"
+                      onClick={() => navigate(`/patients/${p.id}`)}>
+                    <td data-label="Name">
+                      <Link className="rowlink who" to={`/patients/${p.id}`}
+                            onClick={e => e.stopPropagation()}>{p.name}</Link>
+                      <div className="sub">{p.community || 'No village recorded'}</div>
+                    </td>
+                    <td data-label="Why">
+                      {(p.reason_codes || []).map(reasonLabel).join(' · ')
+                        || 'Danger signs reported'}
+                    </td>
+                    <td data-label="Pregnancy" className="nowrap">
+                      {p.weeks_pregnant != null
+                        ? `${p.weeks_pregnant} weeks`
+                        : <span className="muted">Not recorded</span>}
+                    </td>
+                    <td data-label="From care" className="nowrap">
+                      {p.minutes_to_facility != null
+                        ? `${p.minutes_to_facility} min`
+                        : <span className="muted">Not recorded</span>}
+                    </td>
+                    <td className="chev"><I.Chevron /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <div className="grid g3 dash-row">
+        <section className="card" aria-labelledby="dash-due">
+          <div className="card-head">
+            <I.Calendar size={16} />
+            <h2 id="dash-due">Antenatal contacts due</h2>
+          </div>
+          <div className="card-body">
+            {!contacts.data ? (
+              contacts.error
+                ? <LoadFailed what="the contacts due" error={contacts.error}
+                              onRetry={contacts.reload} />
+                : <Skeleton rows={2} />
+            ) : due.length === 0 ? (
+              <p className="muted mb-0">Nothing is due today.</p>
+            ) : (
+              <ul className="tasklist">
+                {due.slice(0, 6).map(c => (
+                  <li className="taskrow" key={c.contact_id}>
+                    <span className={`when ${c.due_date && c.due_date < today ? 'late' : ''}`}>
+                      {c.due_date
+                        ? new Date(`${c.due_date}T00:00:00`).toLocaleDateString(
+                            undefined, { day: 'numeric', month: 'short' })
+                        : 'No date'}
+                    </span>
+                    <span className="grow">
+                      {c.patient_id
+                        ? <Link className="what" to={`/patients/${c.patient_id}`}>{c.name}</Link>
+                        : <span className="what">{c.name}</span>}
+                      <span className="why">
+                        Week {c.week}{c.community ? ` · ${c.community}` : ''}
+                      </span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          {due.length > 0 && (
+            <div className="card-foot">
+              <Link className="go" to="/visits">
+                {due.length > 6 ? `See all ${due.length}` : 'Open Visits'} <I.Chevron size={14} />
+              </Link>
+            </div>
+          )}
+        </section>
+
+        <section className="card" aria-labelledby="dash-start">
+          <div className="card-head">
+            <I.Bolt size={16} />
+            <h2 id="dash-start">Quick actions</h2>
+          </div>
+          <div className="card-body quicklist">
+            <button type="button" className="quickrow" onClick={() => navigate('/patients')}>
+              <span className="ic green"><I.Warning size={18} /></span>
               <span>
-                <span className="t" style={{ display: 'block' }}>Trigger emergency</span>
-                <span className="s">Open a patient and confirm a danger sign</span>
+                <span className="t">Report a danger sign</span>
+                <span className="s">Choose a patient, then record a visit</span>
               </span>
               <span className="chev"><I.Chevron /></span>
             </button>
-            <button className="quickrow" onClick={() => navigate('/visits/enrol')}>
+            <button type="button" className="quickrow" onClick={() => navigate('/visits/enrol')}>
               <span className="ic green"><I.AddPerson size={18} /></span>
               <span>
-                <span className="t" style={{ display: 'block' }}>Add patient</span>
-                <span className="s">Register a new household</span>
+                <span className="t">Enrol a household</span>
+                <span className="s">Works without signal</span>
               </span>
               <span className="chev"><I.Chevron /></span>
             </button>
-            <button className="quickrow" onClick={() => navigate('/patients')}>
-              <span className="ic green"><I.People size={18} /></span>
+            <button type="button" className="quickrow" onClick={() => navigate('/visits/facility')}>
+              <span className="ic green"><I.Clinic size={18} /></span>
               <span>
-                <span className="t" style={{ display: 'block' }}>View all patients</span>
-                <span className="s">See every registered woman</span>
+                <span className="t">Facility board</span>
+                <span className="s">Who is on the way, and who has arrived</span>
               </span>
               <span className="chev"><I.Chevron /></span>
             </button>
           </div>
-        </div>
-      </div>
+        </section>
 
-      {/* 5. What the machine itself is doing */}
-      <div className="grid g2" style={{ marginTop: 16 }}>
-        <div className="card">
-          <div className="card-head"><I.Info size={16} /> 5. System information</div>
+        <section className="card" aria-labelledby="dash-programme">
+          <div className="card-head">
+            <I.Chart size={16} />
+            <h2 id="dash-programme">Whole programme</h2>
+          </div>
           <div className="card-body">
-            <div className="factgrid">
-              <div className="fact">
-                <div className="k">Women enrolled</div>
-                <div className="v">{metrics.data?.enrolled ?? '—'}</div>
-              </div>
-              <div className="fact">
-                <div className="k">Reached on schedule</div>
-                <div className="v">
-                  {metrics.data?.reach_rate != null
-                    ? `${metrics.data.reach_rate}%` : '—'}
+            {!metrics.data ? (
+              metrics.error
+                ? <LoadFailed what="the programme figures" error={metrics.error}
+                              onRetry={metrics.reload} />
+                : <Skeleton rows={1} />
+            ) : (
+              <div className="counts">
+                <div className="count">
+                  <div className="k">Women enrolled</div>
+                  <div className="n">{metrics.data.enrolled ?? '—'}</div>
+                </div>
+                <div className="count">
+                  <div className="k">Reached at least once</div>
+                  <div className="n">
+                    {metrics.data.reach_rate != null
+                      ? `${Math.round(metrics.data.reach_rate)}%` : '—'}
+                  </div>
                 </div>
               </div>
-              <div className="fact">
-                <div className="k">Emergencies open</div>
-                <div className="v">{(emergencies.data || []).length}</div>
-              </div>
-              <div className="fact">
-                <div className="k">Data connection</div>
-                <div className="v" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <I.Signal /> {navigator.onLine ? 'Good' : 'None'}
-                </div>
-              </div>
-            </div>
+            )}
           </div>
-        </div>
-
-        <div className="card">
-          <div className="card-head"><I.Help size={16} /> Need help?</div>
-          <div className="card-body tiny muted">
-            Every red case waits for a person. If a driver cannot be reached the
-            system tells you rather than closing the case, and nothing here
-            decides anything on its own — it sorts, and you decide.
+          <div className="card-foot">
+            <Link className="go" to="/reports">Open Reports <I.Chevron size={14} /></Link>
           </div>
-        </div>
+        </section>
       </div>
     </>
+  )
+}
+
+function EmergencyCard({ em, onDone }) {
+  const name = em.patient?.name || 'Unknown patient'
+  const pending = em.status === 'pending_validation'
+  const urgent = pending || em.status === 'no_transport'
+  const where = [em.patient?.community, em.patient?.phone && phone(em.patient.phone)]
+    .filter(Boolean).join(' · ')
+
+  return (
+    <article className="emcard">
+      <div className="top">
+        <h3 className="who">{name}</h3>
+        <span className="spacer" />
+        <span className="at">{ago(em.created_at)}</span>
+      </div>
+      <div className="what">
+        {(em.reasons || []).map(reasonLabel).join(' · ') || 'Danger signs reported'}
+      </div>
+      {where && <div className="far">{where}</div>}
+
+      <div className="state">
+        <span className={`pill ${urgent ? 'high' : ''}`}>{emergencyState(em.status)}</span>
+      </div>
+
+      {pending && (
+        <p className="far">
+          Nothing has been sent yet. Confirming texts her family and calls a driver.
+        </p>
+      )}
+      {em.status === 'no_transport' && (
+        <div className="notice bad">
+          Every driver was tried and none can come. Her family was told
+          transport is being arranged, so arrange a vehicle yourself now.
+        </div>
+      )}
+      {em.alert_failed && (
+        <div className="notice bad">
+          A text message about this emergency was not delivered. Open her
+          record to see who to phone.
+        </div>
+      )}
+
+      <div className="acts">
+        {pending && <ConfirmEmergency id={em.id} onDone={onDone} />}
+        {em.patient?.id && (
+          <Link className="btn" to={`/patients/${em.patient.id}`}
+                aria-label={`Open the record of ${name}`}>
+            Open record
+          </Link>
+        )}
+      </div>
+    </article>
   )
 }

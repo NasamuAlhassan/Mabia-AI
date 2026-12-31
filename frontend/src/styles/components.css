@@ -1,0 +1,405 @@
+/* Components: the pieces more than one screen uses. */
+
+/* ── Cards ──────────────────────────────────────────────────────────── */
+
+.card { overflow: hidden; }
+.card + .card { margin-top: 16px; }
+.grid > .card + .card, .cards > .card + .card { margin-top: 0; }
+
+.card-head {
+  display: flex; align-items: center; gap: 10px;
+  padding: 16px 20px 10px;
+  font: 600 15px/20px var(--font); letter-spacing: -.01em; color: var(--ink);
+}
+.card-head svg { color: var(--green); flex: 0 0 auto; }
+.card-head .spacer { flex: 1; }
+.card-head.alarm { color: var(--emergency-700); }
+.card-head.alarm svg { color: var(--emergency); }
+.card-head h2, .card-head h3 { font: inherit; letter-spacing: inherit; margin: 0; }
+.card-head button { min-height: 36px; padding: 6px 14px; font-size: 13px; line-height: 18px; white-space: nowrap; }
+.card-head > .row { margin-left: auto; flex-wrap: wrap; }
+.card-body { padding: 20px; }
+.card-head + .card-body { padding-top: 6px; }
+.card-foot { padding: 12px 20px 14px; border-top: 1px solid var(--line-soft); text-align: center; font-size: 15px; line-height: 20px; }
+.card-foot a { color: var(--green-ink); text-decoration: none; font-weight: 600; }
+.card a:not(.btn):not(.rowlink):not(.callnum):not(.stretch):not(.menu-item) { color: var(--green-ink); font-weight: 600; }
+
+/* Whatever a card holds is inset from its edges by default. The things that
+   are meant to run edge to edge say so by being left out here. A list of what
+   to include went stale every time a screen added a new kind of child, which
+   is how text ended up touching the border. */
+.card:not(.quickrow) > *:not(.card-head):not(.card-foot):not(.card-body):not(.table):not(.tablewrap):not(.tmap):not(.cascade) {
+  margin-left: 20px; margin-right: 20px;
+}
+/* Top and bottom are a default, not a lock: a spacing utility or a screen's
+   own rule can change them. */
+.card:where(:not(.quickrow)) > :where(:first-child:not(.card-head, .card-body, .table, .tablewrap, .tmap)) { margin-top: 20px; }
+.card:where(:not(.quickrow)) > :where(:last-child:not(.card-foot, .card-body, .table, .tablewrap, .tmap)) { margin-bottom: 20px; }
+.card > .cascade { padding: 0 20px 4px; }
+.card > .table:last-child, .card > .tmap:last-child { margin-bottom: 0; }
+.card.tight > * { margin-left: 14px; margin-right: 14px; }
+.card > .row { gap: 12px; }
+.card > .row:first-child { min-height: 32px; }
+.card > .row > h2 { margin-bottom: 0; }
+.card > .notice { margin-top: 12px; margin-bottom: 12px; }
+
+/* Forms: a line of input forty centimetres wide is not easier to use. */
+.card .field, .card > label, .card > input, .card > select { max-width: 640px; }
+.card .row > .field { max-width: none; }
+
+/* ── Tables ─────────────────────────────────────────────────────────── */
+
+.tablewrap { overflow-x: auto; }
+.table { width: 100%; border-collapse: collapse; font-size: 15px; line-height: 20px; }
+.table th {
+  text-align: left; font: 600 13px/18px var(--font); letter-spacing: 0; color: var(--muted);
+  padding: 8px 20px 10px; border-bottom: 1px solid var(--line); white-space: nowrap;
+}
+.table td { padding: 14px 20px; border-bottom: 1px solid var(--line-soft); vertical-align: middle; }
+.table tr:last-child td { border-bottom: 0; }
+.table tbody tr.clickable { cursor: pointer; transition: background-color .15s var(--ease); }
+.table tbody tr.clickable:hover { background: var(--fill); }
+.table tbody tr.clickable:focus-within { background: var(--fill); outline: 2px solid var(--green); outline-offset: -2px; }
+/* The row is reached by the link in its first cell, which covers the cell so
+   the whole row still reads as one target. */
+.table .rowlink { display: block; color: inherit; text-decoration: none; }
+.table .rowlink:focus-visible { outline: none; }
+.table .who { font-weight: 600; }
+.table .sub { color: var(--muted); font-size: 13px; line-height: 18px; }
+.table .chev { color: var(--muted); text-align: right; width: 34px; }
+.table.facts td:last-child { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.table tr.retired td { color: var(--muted); }
+.table tr.retired .who { font-weight: 500; }
+tr.empty-row, tr.empty-row:hover { background: none; }
+
+/* ── Labels ─────────────────────────────────────────────────────────── */
+
+.pill, .badge {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 2px 10px; border-radius: var(--pill);
+  font: 600 12px/18px var(--font); letter-spacing: 0; white-space: nowrap;
+  background: var(--fill); color: var(--ink-2); border: 0;
+}
+.pill.high, .pill.critical, .badge.red, .badge.danger { background: var(--high-bg); color: var(--high); }
+.pill.medium, .badge.amber, .badge.warn { background: var(--medium-bg); color: var(--medium); }
+.pill.low, .pill.active, .badge.green, .badge.ok { background: var(--low-bg); color: var(--low); }
+:root[data-sun="on"] :is(.pill, .badge) { border: 1.5px solid currentColor; }
+
+.count-badge {
+  min-width: 22px; height: 22px; padding: 0 7px; border-radius: var(--pill);
+  background: var(--emergency); color: #fff;
+  font: 700 12px/22px var(--font); letter-spacing: 0; display: inline-grid; place-items: center;
+}
+.count-badge.quiet { background: var(--green-tint); color: var(--green-ink); }
+
+/* A chip is a toggle: it must show that it is on. */
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip {
+  display: inline-flex; align-items: center; min-height: 38px; padding: 6px 16px; border-radius: var(--pill);
+  font: 600 14px/20px var(--font); color: var(--ink); background: var(--fill); border: 1px solid transparent; cursor: pointer;
+  transition: background-color .2s var(--ease), color .2s var(--ease), transform .4s var(--spring);
+}
+.chip:hover { background: var(--fill-2); }
+.chip:active { transform: scale(.96); }
+.chip.on, .chip[aria-pressed="true"] { background: var(--selected-bg); color: var(--selected-ink); }
+.chip-n {
+  display: inline-block; min-width: 20px; padding: 0 6px; margin-left: 7px; border-radius: var(--pill);
+  background: var(--fill-2); color: inherit; font: 600 12px/20px var(--font); text-align: center;
+}
+.chip[aria-pressed="true"] .chip-n, .chip.on .chip-n { background: color-mix(in srgb, currentColor 22%, transparent); }
+.chip.risk-red:not([aria-pressed="true"]) .chip-n { background: var(--high-bg); color: var(--high); }
+:root[data-sun="on"] .chip { border-color: #000; }
+:root[data-sun="on"] .chip-n { background: #fff; border: 1px solid currentColor; line-height: 18px; }
+
+/* ── Tabs ───────────────────────────────────────────────────────────── */
+
+/* A tab group in the shape of the main navigation: glass, with a bead. */
+.seg {
+  display: inline-flex; gap: 2px; padding: 4px; margin-bottom: 20px;
+  border-radius: var(--pill); max-width: 100%; overflow-x: auto; scrollbar-width: none;
+}
+.seg::-webkit-scrollbar { display: none; }
+.seg button {
+  border: 0; background: none; color: var(--ink);
+  padding: 7px 16px; min-height: 38px; white-space: nowrap;
+}
+.seg button:hover { background: var(--fill); }
+.seg button.on {
+  background: var(--bead); color: var(--bead-ink);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .12), inset 0 0 0 .5px rgba(255, 255, 255, .5);
+}
+/* A second level of tabs, under the first: lighter, so it reads as a filter. */
+.seg.quiet { padding: 0; gap: 8px; margin-bottom: 18px; border-radius: 0; overflow: visible; flex-wrap: wrap; }
+.seg.quiet button { background: var(--fill); min-height: 38px; padding: 6px 16px; }
+.seg.quiet button:hover { background: var(--fill-2); }
+.seg.quiet button.on { background: var(--selected-bg); color: var(--selected-ink); box-shadow: none; }
+
+/* The cards / list switch. */
+.viewtoggle { display: inline-flex; padding: 2px; gap: 2px; background: var(--fill); border-radius: var(--pill); }
+.viewtoggle button { border: 0; background: none; min-height: 36px; width: 40px; padding: 0; color: var(--ink-2); }
+.viewtoggle button:hover { background: none; color: var(--ink); }
+.viewtoggle button[aria-pressed="true"] { background: var(--bead); color: var(--bead-ink); box-shadow: 0 2px 6px rgba(0, 0, 0, .12); }
+.filterbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; flex-wrap: wrap; }
+.filterbar .chips { margin: 0; }
+.pager.outside { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 4px 0; }
+.pager.card-foot { display: flex; align-items: center; justify-content: space-between; text-align: left; }
+
+/* ── Notices ────────────────────────────────────────────────────────── */
+
+.notice {
+  display: block; padding: 12px 16px; border-radius: var(--radius-sm);
+  font-size: 14px; line-height: 20px;
+  background: color-mix(in srgb, var(--pane-solid) 88%, transparent);
+  border: 1px solid var(--line-soft);
+}
+.notice.bad { background: color-mix(in srgb, var(--pane-solid) 84%, var(--emergency)); border-color: var(--high-line); color: var(--emergency-700); }
+.notice.ok { background: color-mix(in srgb, var(--pane-solid) 86%, #10965E); border-color: var(--low-line); color: var(--low); }
+.notice.warn { background: color-mix(in srgb, var(--pane-solid) 82%, #E9960F); border-color: var(--medium-line); color: var(--medium); }
+.notice.info { color: var(--ink-2); }
+.notice + .notice { margin-top: 10px; }
+.notice.with-icon { display: flex; gap: 10px; align-items: flex-start; }
+.notice.with-icon > svg { flex: 0 0 auto; margin-top: 1px; }
+:root[data-sun="on"] .notice { background: #fff; border: 1.5px solid currentColor; }
+
+/* ── Empty, loading ─────────────────────────────────────────────────── */
+
+/* Empty: a quiet confirmation, never a bare "No data". */
+.empty { text-align: center; padding: 32px 20px; color: var(--muted); font-size: 15px; line-height: 20px; }
+.empty-ic {
+  width: 46px; height: 46px; border-radius: 50%; margin: 0 auto 12px;
+  display: grid; place-items: center; background: var(--green-tint); color: var(--green-ink);
+}
+.empty .big { font: 600 20px/25px var(--font-display); letter-spacing: -.012em; color: var(--ink); margin-bottom: 4px; }
+
+/* Loading: the shape of what is coming, on a slow pulse. */
+.skeleton {
+  height: 96px; border-radius: var(--radius); margin-bottom: 14px;
+  background: var(--fill-2); animation: pulse 1.4s ease-in-out infinite;
+}
+
+/* ── Lists and disclosure ───────────────────────────────────────────── */
+
+.list { display: flex; flex-direction: column; }
+.list > * { padding: 12px 0; border-bottom: 1px solid var(--line-soft); }
+.list > *:last-child { border-bottom: 0; }
+.disclosure { border-top: 1px solid var(--line-soft); padding-top: 10px; margin-top: 10px; }
+details > summary { cursor: pointer; font-weight: 600; padding: 10px 0; }
+details > summary:hover { color: var(--green-ink); }
+.band-head { font: 600 15px/20px var(--font); margin: 26px 0 12px; color: var(--ink-2); }
+
+/* A row that is a button: an icon, a title, a line of why, a chevron. */
+.quickrow {
+  display: flex; align-items: center; gap: 12px;
+  padding: 12px 0; width: 100%; text-align: left; justify-content: flex-start;
+  border: 0; border-bottom: 1px solid var(--line-soft); border-radius: 0; background: none; min-height: 0;
+  font-weight: 400;
+}
+.quickrow:last-child { border-bottom: 0; }
+.quickrow:hover { background: none; }
+/* As a tile it is a pane, and keeps a pane's ground through every state. */
+.quickrow.card, .quickrow.card:hover { background: var(--pane-bg); }
+.quickrow .ic { width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; flex: 0 0 38px; }
+.quickrow .ic.red { background: var(--high-bg); color: var(--emergency); }
+.quickrow .ic.green { background: var(--green-tint); color: var(--green-ink); }
+.quickrow .t { font: 600 15px/20px var(--font); display: block; }
+.quickrow .s { color: var(--muted); font: 400 13px/18px var(--font); display: block; }
+.quickrow .chev { margin-left: auto; color: var(--muted); }
+/* A tile that acts like a button (Visits). */
+.quickrow.card { padding: 18px 20px; border-bottom: 0; border-radius: var(--radius); transition: transform .45s var(--spring), box-shadow .3s var(--ease); }
+.quickrow.card:hover { transform: translateY(-2px); box-shadow: inset 0 1px 16px -8px rgba(255, 255, 255, .5), inset 0 -12px 20px -14px var(--rim-shadow), var(--sh-md); }
+.quickrow.card:active { transform: scale(.985); }
+.quickrow.card + .quickrow.card { margin-top: 0; }
+
+/* ── People and things, as tiles ────────────────────────────────────── */
+
+/* One grammar for every list of people or things: a tile with a status edge,
+   a title row, a line of why, a row of facts, and a foot of actions. The whole
+   tile opens its subject (a stretched link, so there is one tab stop and one
+   large target); the buttons in the foot sit above that link. */
+
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+.cards.compact { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; }
+.card + .cards { margin-top: 16px; }
+
+.tile {
+  display: flex; flex-direction: column; gap: 12px;
+  padding: 18px 18px 14px 22px;
+  transition: transform .45s var(--spring), box-shadow .3s var(--ease);
+}
+.tile.linked { cursor: pointer; }
+.tile.linked:hover { transform: translateY(-2px); box-shadow: inset 0 1px 16px -8px rgba(255, 255, 255, .5), inset 0 -12px 20px -14px var(--rim-shadow), var(--sh-md); }
+.tile.linked:active { transform: scale(.985); transition-duration: .15s; }
+.stretch { color: inherit; text-decoration: none; }
+.stretch::after { content: ""; position: absolute; inset: 0; border-radius: var(--radius); z-index: 1; }
+.stretch:focus-visible { outline: none; }
+.stretch:focus-visible::after { outline: 3px solid color-mix(in srgb, var(--green) 62%, transparent); outline-offset: 3px; }
+
+.tile-top { display: flex; align-items: center; gap: 12px; }
+.tile-title { flex: 1; min-width: 0; }
+.tile h3 { margin: 0; font: 600 17px/22px var(--font); letter-spacing: -.02em; }
+.tile .meta { margin-top: 1px; }
+.tile .avatar { width: 42px; height: 42px; flex: 0 0 42px; font-size: 15px; }
+.tile-reason { margin: 0; font-size: 15px; line-height: 20px; color: var(--ink-2); min-height: 40px; }
+.tile-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; position: relative; z-index: 2; margin-top: auto; }
+.tile-act { min-height: 38px; }
+.tile-go { display: inline-flex; align-items: center; gap: 2px; font: 600 14px/20px var(--font); color: var(--green-ink); transition: transform .4s var(--spring); }
+.tile.linked:hover .tile-go { transform: translateX(3px); }
+.tile-side { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+
+.kv { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; padding-top: 12px; border-top: 1px solid var(--line-soft); }
+.kv dt { font: 400 12px/16px var(--font); color: var(--muted); }
+.kv dd { margin: 2px 0 0; font: 600 15px/20px var(--font); font-variant-numeric: tabular-nums; }
+
+/* A schedule row as a tile: the date leads, because the date is the question. */
+.row-tile { flex-direction: row; align-items: center; gap: 14px; padding: 14px 16px 14px 20px; }
+.datechip {
+  flex: 0 0 56px; height: 60px; border-radius: 16px; background: var(--fill); color: var(--ink-2);
+  display: grid; place-content: center; text-align: center; line-height: 1.1;
+}
+.datechip b { font: 600 24px/26px var(--font-rounded); letter-spacing: -.02em; display: block; }
+.datechip span { font: 600 11px/13px var(--font); letter-spacing: .04em; color: var(--muted); }
+.datechip.late { background: var(--medium-bg); color: var(--medium); }
+.datechip.late span { color: inherit; }
+.due { font: 600 13px/18px var(--font); margin-top: 3px; }
+.due.late { color: var(--medium); }
+.pips { display: inline-flex; gap: 4px; }
+.pips i { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--line-strong); }
+.pips i.on { background: var(--medium); border-color: var(--medium); }
+:root[data-sun="on"] :is(.datechip, .datechip.late) { background: #fff; border: 1.5px solid #000; color: #000; }
+
+/* A person in a list, with a status edge. */
+.person { padding: 16px 20px; margin-bottom: 12px; }
+.person .name { text-decoration: none; font: 600 17px/22px var(--font); letter-spacing: -.02em; }
+.person a.name:hover { text-decoration: underline; }
+.person .who { font-weight: 600; }
+.person .role { color: var(--muted); font-size: 13px; line-height: 18px; }
+.person .meta { margin-bottom: 4px; }
+.person .why { margin-top: 6px; }
+
+/* ── Figures ────────────────────────────────────────────────────────── */
+
+.big { font: 600 30px/34px var(--font-rounded); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.bignum { font: 600 48px/52px var(--font-rounded); letter-spacing: -.02em; font-variant-numeric: tabular-nums; margin: 6px 0 8px; }
+.bignum span { font-size: 24px; color: var(--muted); letter-spacing: 0; }
+
+.counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 14px; padding-top: 4px; }
+.count .k, .counts .k { font: 400 13px/18px var(--font); color: var(--muted); }
+.count .n, .counts .n { font: 600 32px/36px var(--font-rounded); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.count .l, .counts .l { font: 400 13px/18px var(--font); color: var(--muted); }
+.count.green .n { color: var(--low); }
+.count.amber .n { color: var(--medium); }
+
+.factgrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; }
+.fact .k { font: 400 13px/18px var(--font); color: var(--muted); margin-bottom: 3px; }
+.fact .v { font-weight: 600; }
+
+/* The few numbers that decide what she does next, on clear glass over the
+   picture, the way a widget sits on a home screen. */
+.plate, .metric-hero {
+  position: relative; isolation: isolate;
+  border-radius: 28px;
+  background: var(--glass-clear);
+  -webkit-backdrop-filter: blur(14px) saturate(1.6);
+  backdrop-filter: blur(14px) saturate(1.6);
+  box-shadow:
+    inset 0 0 0 .5px rgba(255, 255, 255, .32),
+    inset 1.5px 1.5px 0 -.5px rgba(255, 255, 255, .7),
+    inset -1px -1px 0 -.5px rgba(255, 255, 255, .22),
+    inset 0 -12px 24px -16px rgba(0, 0, 0, .35),
+    0 12px 32px rgba(0, 0, 0, .18), 0 1px 3px rgba(0, 0, 0, .14);
+  text-shadow: 0 1px 1px rgba(0, 0, 0, .14);
+  margin-bottom: 20px;
+}
+.plate { padding: 20px 24px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 24px; }
+.plate .k { font: 600 13px/18px var(--font); color: var(--muted); }
+.plate .n { font: 600 44px/48px var(--font-rounded); letter-spacing: -.02em; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.plate .n.alarm { color: #FFC2B8; }
+.plate .s { font: 500 13px/18px var(--font); color: var(--muted); }
+.metric-hero { padding: 22px 26px; }
+.metric-hero .n { font: 600 60px/64px var(--font-rounded); letter-spacing: -.03em; font-variant-numeric: tabular-nums; color: var(--ink); }
+.metric-hero .big { color: var(--ink); }
+.metric-hero .k { color: var(--ink-2); font: 400 16px/21px var(--font); margin-top: 8px; max-width: 60ch; }
+:root[data-material="solid"] :is(.plate, .metric-hero) { background: rgba(12, 30, 22, .9); -webkit-backdrop-filter: none; backdrop-filter: none; }
+:root[data-sun="on"] :is(.plate, .metric-hero) { background: #fff; box-shadow: none; border: 1.5px solid #000; text-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+:root[data-sun="on"] .plate .n.alarm { color: #8A0000; }
+
+/* A measure along a line: the Three Delays funnel, and how often a driver answers. */
+.funnel { display: flex; flex-direction: column; gap: 20px; }
+.funnel-step { display: flex; flex-direction: column; gap: 7px; }
+.funnel-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.funnel-label { font: 600 15px/20px var(--font); }
+.funnel-delay { margin-left: 8px; font: 500 13px/18px var(--font); color: var(--muted); }
+.funnel-count { font: 600 26px/28px var(--font-rounded); font-variant-numeric: tabular-nums; }
+.funnel-track { height: 10px; border-radius: var(--pill); background: var(--fill-2); overflow: hidden; }
+.funnel-bar { height: 100%; border-radius: var(--pill); background: var(--green); transition: width .6s var(--ease-out); }
+.funnel-lost { font: 600 13px/18px var(--font); color: var(--medium); }
+.meter { display: grid; gap: 6px; }
+.meter-top { display: flex; justify-content: space-between; font-size: 13px; line-height: 18px; }
+.meter .funnel-track { height: 8px; }
+:root[data-sun="on"] .funnel-track { border: 1px solid #000; }
+
+/* ── Hold to confirm ────────────────────────────────────────────────── */
+
+.critical { min-width: 0; }
+.holdable { position: relative; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.hold-fill { position: absolute; inset: 0; background: rgba(0, 0, 0, .3); transform-origin: left; transform: scaleX(var(--hold, 0)); pointer-events: none; will-change: transform; }
+.hold-label { position: relative; display: inline-flex; align-items: center; gap: 8px; }
+.hold-hint { margin-top: 7px; font: 400 13px/18px var(--font); color: var(--muted); text-align: center; min-height: 18px; white-space: nowrap; }
+.hold-hint.nudge { color: var(--emergency-700); font-weight: 600; }
+
+/* ── A line of a checklist ──────────────────────────────────────────── */
+
+.card > .check { margin-top: 0; margin-bottom: 0; padding: 14px 0; border-top: 1px solid var(--line-soft); align-items: flex-start; }
+.card > .check:first-of-type { border-top: 0; }
+.check-ic {
+  flex: 0 0 22px; width: 22px; height: 22px; border-radius: 50%; margin-top: -1px;
+  display: grid; place-items: center;
+}
+.check-ic.ok { background: var(--low-bg); color: var(--low); }
+.check-ic.bad { background: var(--medium-bg); color: var(--medium); }
+
+.callnum { display: inline-flex; align-items: center; gap: 6px; color: var(--green-ink); text-decoration: none; font-weight: 600; white-space: nowrap; }
+.callnum:hover { text-decoration: underline; }
+
+@media (max-width: 1100px) { .factgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+@media (max-width: 900px) {
+  .metric-hero .n { font-size: 48px; line-height: 52px; }
+  .funnel-count { font-size: 22px; }
+}
+
+@media (max-width: 560px) {
+  .factgrid { grid-template-columns: 1fr; }
+  .card-head { padding: 14px 16px 8px; flex-wrap: wrap; }
+  .card-head .spacer { display: none; }
+  .card-head > button:first-of-type { margin-left: auto; }
+  .card-body { padding: 16px; }
+  .plate { padding: 16px 18px; gap: 6px 12px; }
+  .plate .n { font-size: 34px; line-height: 38px; }
+  .cards, .cards.compact { grid-template-columns: 1fr; gap: 12px; }
+  .row-tile { padding-right: 14px; }
+  .tile-reason { min-height: 0; }
+
+  /* Three tabs share the width instead of scrolling off it. */
+  .seg { display: flex; width: 100%; }
+  .seg:not(.quiet) button { flex: 1; padding: 7px 6px; font-size: 14px; min-width: 0; }
+  .seg:not(.quiet) button svg { display: none; }
+
+  /* Stacked, not truncated. Cutting every column past the third hid weeks
+     pregnant, the first thing anyone reads about a pregnant woman, on the one
+     device this is built for. The row is one tap target, with room reserved on
+     the right so no text runs under the chevron. */
+  .table thead { display: none; }
+  .table, .table tbody, .table tr, .table td { display: block; width: 100%; }
+  .table tr { border-bottom: 1px solid var(--line-soft); padding: 14px 44px 14px 16px; position: relative; }
+  .table tr:last-child { border-bottom: 0; }
+  .table td { border: 0; padding: 2px 0; }
+  .table td[data-label]::before { content: attr(data-label) " "; color: var(--muted); font-size: 13px; margin-right: 6px; }
+  /* The name is its own label. */
+  .table td[data-label="Name"]::before, .table td[data-label="Patient"]::before,
+  .table td[data-label="Patient name"]::before { content: none; }
+  .table .who { font-size: 17px; }
+  .table .chev { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); width: auto; padding: 0; }
+  .table td.chev::before { content: none; }
+  .table tr.empty-row { padding: 0; }
+}

@@ -1,0 +1,315 @@
+/* Mabia AI design tokens.
+ *
+ * The interface is glass over a picture of the Northern savannah at first
+ * light. Two kinds of ground exist, and every colour token has a value for
+ * each:
+ *
+ *   on a pane   dark ink on light glass (light theme), light ink on dark glass
+ *   on the wall text and controls that sit directly on the wallpaper
+ *
+ * The same names (--ink, --muted, --line, --card ...) resolve to the right
+ * value for wherever an element sits, because .on-wall and the pane classes
+ * re-point them. A screen never has to know which ground it is on.
+ *
+ * Three constraints still decide things here, and none is aesthetic:
+ *
+ * 1. She is outdoors. Glass in direct sun is harder to read than paper, so
+ *    Sunlight mode drops the wallpaper and every translucent surface for black
+ *    on white. Light is the default appearance; dark is a choice she makes.
+ * 2. She has one hand. On a phone the sections become a bar at the bottom,
+ *    because everything she must reach has to be reachable low.
+ * 3. Her phone may be cheap. On a device that asks for less transparency, or
+ *    reports very little memory, panes turn solid and nothing is blurred.
+ *
+ * Red is reserved. It appears only on an active emergency and on a HIGH risk
+ * label. Urgency is carried by position and weight first and colour second, so
+ * the triage still works in greyscale and for a red-green colour-blind reader.
+ */
+
+:root {
+  color-scheme: light;
+
+  /* ── Type ─────────────────────────────────────────────────────────────
+     The system face, so nothing is fetched and every weight is real. */
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI Variable Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", system-ui, "Segoe UI Variable Display", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-rounded: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, system-ui, "Segoe UI Variable Display", "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  /* Names the older screens use. */
+  --font-body: var(--font);
+
+  /* ── Shape and motion ─────────────────────────────────────────────── */
+  --radius: 22px;
+  --radius-sm: 14px;
+  --radius-xs: 10px;
+  --pill: 999px;
+  --topbar-h: 68px;
+  --tabbar-h: 64px;
+  --page-w: 1280px;
+  --gutter: 24px;
+  --spring: cubic-bezier(.2, .9, .25, 1.12);
+  --ease: cubic-bezier(.25, .1, .25, 1);
+  --ease-out: cubic-bezier(.16, 1, .3, 1);
+
+  /* ── Ink and lines, on a pane ─────────────────────────────────────── */
+  --p-ink: #0F1713;
+  --p-ink-2: #2F3B34;
+  --p-muted: #47524B;
+  --p-line: rgba(15, 23, 19, .14);
+  --p-line-soft: rgba(15, 23, 19, .08);
+  --p-line-strong: rgba(15, 23, 19, .46);
+  --p-field-border: rgba(15, 23, 19, .36);
+  --p-sunk: rgba(15, 23, 19, .06);
+  --p-fill: rgba(15, 23, 19, .07);
+  --p-fill-2: rgba(15, 23, 19, .12);
+  --p-card: rgba(255, 255, 255, .6);
+  --p-link: #07523A;
+  --p-placeholder: rgba(15, 23, 19, .52);
+
+  /* ── Ink and lines, on the wallpaper ──────────────────────────────── */
+  --w-ink: #FFFFFF;
+  --w-ink-2: rgba(255, 255, 255, .86);
+  --w-muted: rgba(255, 255, 255, .8);
+  --w-line: rgba(255, 255, 255, .3);
+  --w-line-soft: rgba(255, 255, 255, .18);
+  --w-line-strong: rgba(255, 255, 255, .62);
+  --w-field-border: rgba(255, 255, 255, .5);
+  --w-sunk: rgba(255, 255, 255, .12);
+  --w-fill: rgba(10, 34, 26, .28);
+  --w-fill-2: rgba(10, 34, 26, .4);
+  --w-card: rgba(10, 34, 26, .3);
+  --w-link: #BFF3DA;
+  --w-placeholder: rgba(255, 255, 255, .68);
+  --w-shadow: 0 1px 2px rgba(0, 0, 0, .34), 0 0 20px rgba(0, 0, 0, .28);
+
+  /* ── The materials ────────────────────────────────────────────────── */
+  --ground: #1E3529;                       /* behind the wallpaper, before it paints */
+  --pane: rgba(255, 255, 255, .78);        /* content glass */
+  --pane-blur: 22px;
+  --pane-solid: #F3F4EF;                   /* the same surface with no transparency */
+  --glass: rgba(255, 255, 255, .58);       /* the floating control layer */
+  --glass-clear: rgba(8, 34, 25, .46);     /* glass over imagery: its content is white */
+  --rim: rgba(255, 255, 255, .8);
+  --rim-soft: rgba(255, 255, 255, .3);
+  --rim-shadow: rgba(0, 0, 0, .08);
+  --sheen: rgba(255, 255, 255, .5);
+  --sh-sm: 0 1px 2px rgba(0, 0, 0, .08), 0 10px 28px rgba(6, 28, 20, .18);
+  --sh-md: 0 2px 6px rgba(0, 0, 0, .1), 0 18px 44px rgba(6, 28, 20, .26);
+  --scrim: linear-gradient(180deg, rgba(6, 24, 18, .2), rgba(6, 24, 18, .12) 20%, rgba(6, 24, 18, .18) 42%, rgba(6, 24, 18, .46) 100%);
+
+  /* ── Colour ───────────────────────────────────────────────────────── */
+  --green: #0B6B47;                        /* the one tint */
+  --green-700: #085537;
+  --green-tint: rgba(11, 107, 71, .12);
+  --action-bg: #0B6B47;
+  --action-bg-press: #085537;
+  --action-ink: #FFFFFF;
+  --selected-bg: #06281B;                  /* the chosen tab, chip or step */
+  --selected-ink: #FFFFFF;
+  --bead: rgba(255, 255, 255, .78);        /* the chosen item on a glass bar */
+  --bead-ink: #06281B;
+
+  --high: #B42318;
+  --high-bg: rgba(217, 45, 32, .13);
+  --high-line: rgba(217, 45, 32, .34);
+  --medium: #9A4407;
+  --medium-bg: rgba(233, 150, 20, .2);
+  --medium-line: rgba(200, 120, 10, .42);
+  --low: #056B41;
+  --low-bg: rgba(16, 150, 94, .15);
+  --low-line: rgba(16, 150, 94, .36);
+
+  --emergency: #D92D20;                    /* alarm: used nowhere else */
+  --emergency-press: #B42318;
+  --emergency-700: #B42318;                /* alarm, as ink */
+  --emergency-tint: rgba(217, 45, 32, .1);
+  --ochre: #9A6207;
+  --online: #1FB26B;
+  --offline: #F04438;
+
+  /* Names the older screens use. Each resolves, so none silently drops out. */
+  --rail-900: #06281B;
+  --rail-800: #0A3A28;
+  --rail-700: #12543A;
+  --rail-600: #1A6B4A;
+  --rail-ink: #FFFFFF;
+  --rail-muted: #A9C8B8;
+  --ok: var(--low);
+  --red: var(--emergency);
+  --forest-700: var(--green-700);
+  --bg: var(--ground);
+
+  /* The working set: on a pane unless something below says otherwise. */
+  --ink: var(--p-ink);
+  --ink-2: var(--p-ink-2);
+  --muted: var(--p-muted);
+  --line: var(--p-line);
+  --line-soft: var(--p-line-soft);
+  --line-strong: var(--p-line-strong);
+  --field-border: var(--p-field-border);
+  --sunk: var(--p-sunk);
+  --fill: var(--p-fill);
+  --fill-2: var(--p-fill-2);
+  --card: var(--p-card);
+  --green-ink: var(--p-link);
+  --placeholder: var(--p-placeholder);
+  --text-shadow: none;
+}
+
+@supports (transition-timing-function: linear(0, 1)) {
+  /* A critically damped spring with a whisper of overshoot. */
+  :root { --spring: linear(0, .009, .035 2.1%, .141 4.4%, .281 6.7%, .723 12.9%, .938 16.7%, 1.017 19.4%, 1.051 21.6%, 1.065 24%, 1.06 27.2%, 1.031 33.4%, 1.009 41.2%, .998 53.4%, 1); }
+}
+
+/* ── Dark ───────────────────────────────────────────────────────────── */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --p-ink: #F4F7F5;
+  --p-ink-2: rgba(236, 243, 239, .84);
+  --p-muted: rgba(236, 243, 239, .64);
+  --p-line: rgba(255, 255, 255, .16);
+  --p-line-soft: rgba(255, 255, 255, .09);
+  --p-line-strong: rgba(255, 255, 255, .5);
+  --p-field-border: rgba(255, 255, 255, .34);
+  --p-sunk: rgba(255, 255, 255, .07);
+  --p-fill: rgba(255, 255, 255, .1);
+  --p-fill-2: rgba(255, 255, 255, .17);
+  --p-card: rgba(255, 255, 255, .1);
+  --p-link: #84E6BB;
+  --p-placeholder: rgba(236, 243, 239, .5);
+
+  --w-fill: rgba(255, 255, 255, .12);
+  --w-fill-2: rgba(255, 255, 255, .2);
+  --w-card: rgba(255, 255, 255, .12);
+  --w-shadow: 0 1px 2px rgba(0, 0, 0, .5), 0 0 18px rgba(0, 0, 0, .35);
+
+  --ground: #060D0B;
+  --pane: rgba(18, 24, 21, .58);
+  --pane-solid: #171D1A;
+  --glass: rgba(34, 40, 37, .46);
+  --glass-clear: rgba(18, 22, 20, .2);
+  --rim: rgba(255, 255, 255, .38);
+  --rim-soft: rgba(255, 255, 255, .12);
+  --rim-shadow: rgba(0, 0, 0, .35);
+  --sheen: rgba(255, 255, 255, .2);
+  --sh-sm: 0 1px 2px rgba(0, 0, 0, .3), 0 12px 30px rgba(0, 0, 0, .38);
+  --sh-md: 0 2px 8px rgba(0, 0, 0, .34), 0 20px 48px rgba(0, 0, 0, .5);
+  --scrim: linear-gradient(180deg, rgba(0, 0, 0, .14), rgba(0, 0, 0, 0) 22%, rgba(0, 0, 0, .2) 42%, rgba(0, 0, 0, .52) 100%);
+
+  --green: #46D49A;
+  --green-700: #2FB47D;
+  --green-tint: rgba(70, 212, 154, .16);
+  --action-bg: #2FB47D;
+  --action-bg-press: #27A06E;
+  --action-ink: #03150D;
+  --selected-bg: #E8F2EC;
+  --selected-ink: #06281B;
+  --bead: rgba(255, 255, 255, .2);
+  --bead-ink: #FFFFFF;
+
+  --high: #FF8E80;
+  --high-bg: rgba(255, 92, 72, .2);
+  --high-line: rgba(255, 110, 92, .42);
+  --medium: #FFBC6B;
+  --medium-bg: rgba(255, 172, 64, .18);
+  --medium-line: rgba(255, 182, 84, .42);
+  --low: #63E2A6;
+  --low-bg: rgba(64, 212, 144, .16);
+  --low-line: rgba(84, 222, 158, .4);
+
+  --emergency: #E5372A;
+  --emergency-press: #C92B1F;
+  --emergency-700: #FF8E80;
+  --emergency-tint: rgba(255, 92, 72, .14);
+  --ochre: #F2B04D;
+}
+
+/* ── Sunlight: maximum contrast, no tints, for a screen in direct light ── */
+:root[data-sun="on"] {
+  color-scheme: light;
+
+  --p-ink: #000; --p-ink-2: #1A1A1A; --p-muted: #333;
+  --p-line: #000; --p-line-soft: #000; --p-line-strong: #000; --p-field-border: #000;
+  --p-sunk: #fff; --p-fill: #fff; --p-fill-2: #fff; --p-card: #fff;
+  --p-link: #00452C; --p-placeholder: #4D4D4D;
+
+  --w-ink: #000; --w-ink-2: #1A1A1A; --w-muted: #333;
+  --w-line: #000; --w-line-soft: #000; --w-line-strong: #000; --w-field-border: #000;
+  --w-sunk: #fff; --w-fill: #fff; --w-fill-2: #fff; --w-card: #fff;
+  --w-link: #00452C; --w-placeholder: #4D4D4D; --w-shadow: none;
+
+  --ground: #fff; --pane: #fff; --pane-solid: #fff; --glass: #fff; --glass-clear: #fff;
+  --rim: transparent; --rim-soft: transparent; --rim-shadow: transparent; --sheen: transparent;
+  --sh-sm: none; --sh-md: none; --scrim: none;
+
+  --green: #00452C; --green-700: #00452C; --green-tint: #fff;
+  --action-bg: #00452C; --action-bg-press: #002A1B; --action-ink: #fff;
+  --selected-bg: #000; --selected-ink: #fff; --bead: #000; --bead-ink: #fff;
+
+  --high: #8A0000; --high-bg: #fff; --high-line: #8A0000;
+  --medium: #6B3A00; --medium-bg: #fff; --medium-line: #6B3A00;
+  --low: #00452C; --low-bg: #fff; --low-line: #00452C;
+  --emergency: #8A0000; --emergency-press: #600000; --emergency-700: #8A0000; --emergency-tint: #fff;
+  --ochre: #000;
+  --rail-900: #000; --rail-800: #000; --rail-700: #000; --rail-600: #000; --rail-muted: #fff;
+}
+
+/* ── Which ground an element stands on ──────────────────────────────── */
+
+/* Directly on the wallpaper. */
+.on-wall {
+  --ink: var(--w-ink);
+  --ink-2: var(--w-ink-2);
+  --muted: var(--w-muted);
+  --line: var(--w-line);
+  --line-soft: var(--w-line-soft);
+  --line-strong: var(--w-line-strong);
+  --field-border: var(--w-field-border);
+  --sunk: var(--w-sunk);
+  --fill: var(--w-fill);
+  --fill-2: var(--w-fill-2);
+  --card: var(--w-card);
+  --green-ink: var(--w-link);
+  --placeholder: var(--w-placeholder);
+  --text-shadow: var(--w-shadow);
+  color: var(--ink);
+}
+
+/* On a pane, or on any other light surface that sits on the wallpaper. */
+.card, .tile, .person, .pane, .glass, .notice, .menu-panel, .emcard, .handset, .on-pane {
+  --ink: var(--p-ink);
+  --ink-2: var(--p-ink-2);
+  --muted: var(--p-muted);
+  --line: var(--p-line);
+  --line-soft: var(--p-line-soft);
+  --line-strong: var(--p-line-strong);
+  --field-border: var(--p-field-border);
+  --sunk: var(--p-sunk);
+  --fill: var(--p-fill);
+  --fill-2: var(--p-fill-2);
+  --card: var(--p-card);
+  --green-ink: var(--p-link);
+  --placeholder: var(--p-placeholder);
+  --text-shadow: none;
+  color: var(--ink);
+  text-shadow: none;
+}
+
+/* Clear glass sits over imagery, so what is on it is white. */
+.glass.clear, .plate, .metric-hero, .on-clear {
+  --ink: #fff;
+  --ink-2: rgba(255, 255, 255, .88);
+  --muted: rgba(255, 255, 255, .78);
+  --line: rgba(255, 255, 255, .26);
+  --line-soft: rgba(255, 255, 255, .16);
+  --fill: rgba(255, 255, 255, .14);
+  --fill-2: rgba(255, 255, 255, .22);
+  --card: rgba(255, 255, 255, .16);
+  --green-ink: #BFF3DA;
+  color: var(--ink);
+}
+:root[data-sun="on"] .glass.clear, :root[data-sun="on"] .plate, :root[data-sun="on"] .metric-hero, :root[data-sun="on"] .on-clear {
+  --ink: #000; --ink-2: #1A1A1A; --muted: #333; --line: #000; --line-soft: #000;
+  --fill: #fff; --fill-2: #fff; --card: #fff; --green-ink: #00452C;
+}

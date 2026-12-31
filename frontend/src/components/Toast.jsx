@@ -31,7 +31,7 @@ export function Toaster() {
   return (
     <div className="toaster" role="status" aria-live="polite">
       {items.map(t => (
-        <div key={t.id} className={`toast ${t.tone}`}>
+        <div key={t.id} className={`toast glass ${t.tone}`}>
           {t.tone === 'ok' ? <I.Check size={16} /> : <I.Info size={16} />}
           {t.text}
         </div>

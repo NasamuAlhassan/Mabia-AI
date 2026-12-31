@@ -1,18 +1,17 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { get, post } from '../api'
+import { isOffline, post } from '../api'
 import { useData, Empty, Failed, Skeleton } from '../lib/data'
 import { REGIONS } from '../lib/regions'
 import Tabs from '../components/Tabs'
+import * as I from '../components/Icons'
 
 // The nutrition officer's screen.
 //
-// The caseload used to be a four-column table inside a horizontal scroller on a
-// 390px phone, showing one arm measurement per child with no history. Direction
-// of travel is the entire clinical question in CMAM — a child at 12.2 cm on the
-// way up and one at 12.2 cm on the way down are different children — and a
-// single number cannot express it. So this is a trajectory list, sorted by who
-// is falling fastest rather than alphabetically.
+// Direction of travel is the whole clinical question: a child at 12.2 cm on
+// the way up and one at 12.2 cm on the way down are different children, and a
+// single number cannot say which. So this is a list of trajectories, sorted by
+// who is falling fastest rather than alphabetically.
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
                 'August', 'September', 'October', 'November', 'December']
@@ -43,20 +42,26 @@ function Caseload({ state }) {
 
   return (
     <>
+      <p className="muted">
+        Arm measurement (MUAC) over time, and how varied the diet is: the food
+        groups eaten the day before, out of ten for a woman and eight for a
+        child.
+      </p>
+
       <h2 className="band-head">
-        Needs attention {concerns.length > 0 && `· ${concerns.length}`}
+        Needs attention{concerns.length > 0 && ` · ${concerns.length}`}
       </h2>
       {concerns.length === 0 ? (
-        <Empty title="Nobody is falling behind">
-          Every measured child and mother is above the threshold.
-        </Empty>
+        <div className="card">
+          <Empty title="Nobody is falling behind">
+            Every measured mother and child is above the line.
+          </Empty>
+        </div>
       ) : concerns.map(r => <Trajectory key={r.id} row={r} />)}
 
       {rest.length > 0 && (
-        <details style={{ marginTop: 24 }}>
-          <summary className="disclosure" style={{ cursor: 'pointer' }}>
-            {rest.length} stable
-          </summary>
+        <details className="fold stable">
+          <summary><I.Chevron size={14} /> {rest.length} stable</summary>
           {rest.map(r => <Trajectory key={r.id} row={r} />)}
         </details>
       )}
@@ -67,224 +72,232 @@ function Caseload({ state }) {
 function Trajectory({ row }) {
   const child = row.child_series || []
   const mother = row.mother_series || []
+  const forWoman = row.mdd_instrument === 'mdd_w'
+  const missing = row.mdd_missing || []
+
   return (
-    <div className="person today" style={{ borderLeftColor: row.concern
-      ? 'var(--emergency)' : 'var(--line)' }}>
+    <article className="person" data-edge={row.concern ? 'amber' : undefined}>
       <div className="row">
         <Link className="name" to={`/patients/${row.id}`}>{row.name}</Link>
         <span className="spacer" />
         {row.mdd_score != null && (
           <span className={`badge ${row.mdd_score >= 5 ? 'green' : 'amber'}`}>
-            {row.mdd_score}/{row.mdd_instrument === 'mdd_w' ? 10 : 8}
-            {row.mdd_instrument === 'mdd_w' ? ' MDD-W' : ' child'}
+            {forWoman ? 'Diet' : 'Child’s diet'} {row.mdd_score} of {forWoman ? 10 : 8}
           </span>
         )}
       </div>
       <div className="meta">{row.community}</div>
 
       {child.length > 0 && (
-        <Series label="Child arm measure" values={child} trend={row.child_trend}
-                thresholds={[11.5, 12.5]} />
+        <Series label="Child’s arm" values={child} trend={row.child_trend}
+                thresholds={[11.5, 12.5]}
+                caption="Lines at 11.5 and 12.5 cm. Below 12.5 is a concern, below 11.5 is severe." />
       )}
       {mother.length > 0 && (
-        <Series label="Her arm measure" values={mother} trend={row.mother_trend}
-                thresholds={[23]} />
+        <Series label="Mother’s arm" values={mother} trend={row.mother_trend}
+                thresholds={[23]}
+                caption="Line at 23 cm. Below it is a concern." />
       )}
 
       {row.ifa_adherent === false && (
-        <div className="why">Not taking her iron and folic acid</div>
+        <div className="why">Not taking her iron and folic acid tablets.</div>
       )}
-      {(row.mdd_missing || []).length > 0 && (
+      {missing.length > 0 && (
         <div className="why muted tiny">
-          Missing: {row.mdd_missing.slice(0, 4).join(', ')}
-          {row.mdd_missing.length > 4 && ` and ${row.mdd_missing.length - 4} more`}
+          Not eaten: {missing.slice(0, 4).join(', ')}
+          {missing.length > 4 && ` and ${missing.length - 4} more`}
         </div>
       )}
-    </div>
+    </article>
   )
 }
 
-function Series({ label, values, trend, thresholds }) {
+// The readings along a line, oldest at the top, with the line where concern
+// starts drawn across it. Plain elements: no chart library on a phone that
+// loads over 2G.
+function Series({ label, values, trend, thresholds, caption }) {
   const low = Math.min(...thresholds, ...values) - 1
   const high = Math.max(...thresholds, ...values) + 1
   const at = (v) => `${((v - low) / (high - low)) * 100}%`
+  const latest = values[values.length - 1]
+  const concern = latest < Math.max(...thresholds)
   const falling = trend != null && trend < 0
 
   return (
-    <div style={{ margin: '10px 0' }}>
-      <div className="tiny" style={{ display: 'flex', gap: 8 }}>
+    <div className="spark">
+      <div className="spark-head">
         <strong>{label}</strong>
-        <span>{values[values.length - 1]} cm</span>
-        {trend != null && (
-          <span style={{ color: falling ? 'var(--emergency)' : 'var(--ok)',
-                         fontWeight: 700 }}>
-            {falling ? '▼' : '▲'} {Math.abs(trend)} cm
+        <span>{latest} cm</span>
+        {trend != null && trend !== 0 && (
+          <span className={`spark-trend ${falling ? 'down' : 'up'}`}>
+            {falling ? <I.TrendDown size={14} /> : <I.TrendUp size={14} />}
+            <span className="sr-only">{falling ? 'down' : 'up'}</span>
+            {Math.abs(trend)} cm
           </span>
         )}
       </div>
-      {/* A spark line, drawn with plain divs: no chart library on a phone that
-          has to load over 2G. The red line is where concern starts; the
-          caption below says so, because a mark with no key is a guess. */}
-      <div style={{ position: 'relative', height: 30, marginTop: 6,
-                    borderBottom: '1px solid var(--line-strong)' }}
-           role="img"
+      <div className="spark-line" role="img"
            aria-label={`${label}: ${values.join(' then ')} centimetres`}>
         {thresholds.map(t => (
-          <div key={t} style={{ position: 'absolute', left: at(t), top: 0,
-                                bottom: 0, width: 1,
-                                background: 'var(--emergency)', opacity: .45 }} />
+          <i key={t} className="spark-mark" style={{ '--at': at(t) }} />
         ))}
         {values.map((v, i) => (
-          <div key={i} style={{
-            position: 'absolute', left: at(v), top: 4 + i * 5,
-            width: 8, height: 8, borderRadius: '50%', marginLeft: -4,
-            background: i === values.length - 1
-              ? (v < thresholds[0] ? 'var(--emergency)' : 'var(--forest-700)')
-              : 'var(--line-strong)',
-          }} />
+          <i key={i} style={{ '--at': at(v), '--i': i }}
+             className={`spark-dot ${i === values.length - 1
+               ? (concern ? 'last low' : 'last') : ''}`} />
         ))}
       </div>
-      <div className="tiny muted" style={{ marginTop: 4 }}>
-        Red line{thresholds.length > 1 ? 's' : ''}: below {thresholds.join(' cm, below ')} cm
-        {thresholds.length > 1 ? ' is a concern' : ' is a concern'}
-      </div>
+      <div className="tiny muted">{caption}</div>
     </div>
   )
 }
 
 function Bench() {
-  const [instruments, setInstruments] = useState(null)
+  const instruments = useData('/api/nutrition/instruments')
   const [instrument, setInstrument] = useState('mdd_w')
   const [present, setPresent] = useState([])
   const [month, setMonth] = useState(new Date().getMonth() + 1)
   // Empty means "not specified", which the engine answers with only the foods
-  // sold and grown everywhere -- not with one region's advice by default.
+  // sold and grown everywhere, not with one region's advice by default.
   const [region, setRegion] = useState('')
   const [afford, setAfford] = useState('low')
   const [anaemia, setAnaemia] = useState(false)
   const [result, setResult] = useState(null)
-  const [stale, setStale] = useState(null)
+  const [failed, setFailed] = useState(null)
+  const [attempt, setAttempt] = useState(0)
+
+  const ready = Boolean(instruments.data)
 
   useEffect(() => {
-    get('/api/nutrition/instruments').then(setInstruments).catch(() => {})
-  }, [])
-
-  useEffect(() => {
+    if (!ready) return undefined
     let cancelled = false
     const timer = setTimeout(() => {
       post('/api/nutrition/assess', {
         instrument, present, month, region: region || null, affordability: afford,
         anaemia_focus: anaemia,
       })
-        .then(r => { if (!cancelled) { setResult(r); setStale(null) } })
+        .then(r => { if (!cancelled) { setResult(r); setFailed(null) } })
         .catch(e => {
           if (cancelled) return
-          // Never leave last month's advice on screen looking current.
+          // Never leave advice for different answers on screen looking current.
           setResult(null)
-          setStale(e.message === 'offline'
-            ? 'No connection — showing nothing rather than advice for the wrong month.'
-            : e.message)
+          setFailed(isOffline(e)
+            ? 'No connection. The advice will show again when you have signal.'
+            : 'The advice could not be worked out just now.')
         })
     }, 350)
     return () => { cancelled = true; clearTimeout(timer) }
-  }, [instrument, present, month, region, afford, anaemia])
+  }, [ready, instrument, present, month, region, afford, anaemia, attempt])
 
-  const groups = instruments?.[instrument]?.groups || []
+  if (instruments.loading && !ready) return <Skeleton rows={3} />
+  if (!ready) return <Failed error={instruments.error} onRetry={instruments.reload} />
+
+  const groups = instruments.data[instrument]?.groups || []
+  const child = instrument === 'mdd_child'
+  const advice = result?.recommendation
 
   return (
     <>
+      <p className="muted">
+        Tick what was eaten yesterday to see the advice a call would give. A
+        woman is scored on ten food groups (the MDD-W measure), a child on
+        eight.
+      </p>
+
       <div className="card">
-        <p className="muted tiny">
-          Two instruments, never mixed: MDD-W is ten food groups for a woman;
-          the child indicator is eight and includes breast milk.
-        </p>
         <div className="field">
-          <label htmlFor="i">Who is this about?</label>
-          <select id="i" value={instrument}
+          <label htmlFor="bench-who">Who is this about?</label>
+          <select id="bench-who" value={instrument}
                   onChange={e => { setInstrument(e.target.value); setPresent([]) }}>
             <option value="mdd_w">A pregnant or breastfeeding woman</option>
-            <option value="mdd_child">A child aged 6–23 months</option>
+            <option value="mdd_child">A child aged 6 to 23 months</option>
           </select>
         </div>
 
-        <label>What did she eat yesterday?</label>
-        <div className="chips" style={{ marginBottom: 16 }}>
-          {groups.map(g => (
-            <button type="button" key={g.key} className="chip"
-                    aria-pressed={present.includes(g.key)}
-                    onClick={() => setPresent(p => p.includes(g.key)
-                      ? p.filter(x => x !== g.key) : [...p, g.key])}>
-              {g.label}
-            </button>
-          ))}
-        </div>
+        <fieldset className="choices">
+          <legend>What did {child ? 'the child' : 'she'} eat yesterday?</legend>
+          <div className="chips">
+            {groups.map(g => (
+              <button type="button" key={g.key} className="chip"
+                      aria-pressed={present.includes(g.key)}
+                      onClick={() => setPresent(p => p.includes(g.key)
+                        ? p.filter(x => x !== g.key) : [...p, g.key])}>
+                {g.label}
+              </button>
+            ))}
+          </div>
+        </fieldset>
 
-        <div className="row wrap" style={{ gap: 12 }}>
-          <div className="field" style={{ flex: 1, minWidth: 130 }}>
-            <label htmlFor="m">Month</label>
-            <select id="m" value={month} onChange={e => setMonth(+e.target.value)}>
+        <div className="grid g3 bench-when">
+          <div className="field">
+            <label htmlFor="bench-month">Month</label>
+            <select id="bench-month" value={month} onChange={e => setMonth(+e.target.value)}>
               {MONTHS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}
             </select>
           </div>
-          <div className="field" style={{ flex: 1, minWidth: 130 }}>
-            <label htmlFor="rg">Region</label>
-            <select id="rg" value={region} onChange={e => setRegion(e.target.value)}>
+          <div className="field">
+            <label htmlFor="bench-region">Region</label>
+            <select id="bench-region" value={region} onChange={e => setRegion(e.target.value)}>
               <option value="">Not specified</option>
               {REGIONS.map(r => <option key={r} value={r}>{r}</option>)}
             </select>
           </div>
-          <div className="field" style={{ flex: 1, minWidth: 130 }}>
-            <label htmlFor="af">What she can afford</label>
-            <select id="af" value={afford} onChange={e => setAfford(e.target.value)}>
+          <div className="field">
+            <label htmlFor="bench-afford">What the household can afford</label>
+            <select id="bench-afford" value={afford} onChange={e => setAfford(e.target.value)}>
               <option value="low">Little to spare</option>
               <option value="medium">Can sometimes buy</option>
             </select>
           </div>
         </div>
-        <label className="row" style={{ gap: 12 }}>
-          <input type="checkbox" checked={anaemia}
-                 onChange={e => setAnaemia(e.target.checked)} />
-          <span style={{ fontWeight: 400 }}>She may be anaemic</span>
-        </label>
+
+        <div className="field">
+          <label className="check">
+            <input type="checkbox" checked={anaemia}
+                   onChange={e => setAnaemia(e.target.checked)} />
+            She may be anaemic (low in iron)
+          </label>
+        </div>
       </div>
 
-      {stale && <div className="notice bad" role="alert">{stale}</div>}
+      {failed && (
+        <div className="notice bad" role="alert">
+          {failed}
+          <div>
+            <button className="small mt-2" onClick={() => setAttempt(n => n + 1)}>
+              Try again
+            </button>
+          </div>
+        </div>
+      )}
 
       {result && (
-        <div className="card" style={{ borderLeft: '6px solid var(--ochre)' }}
-             role="status">
+        <div className="card" role="status"
+             data-edge={result.recall.meets_minimum ? 'green' : 'amber'}>
           <div className="row">
-            <h2 style={{ margin: 0 }}>
-              {result.recall.score} of {result.recall.total} food groups
-            </h2>
+            <h2>{result.recall.score} of {result.recall.total} food groups</h2>
             <span className="spacer" />
             <span className={`badge ${result.recall.meets_minimum ? 'green' : 'amber'}`}>
-              {result.recall.meets_minimum ? 'above the minimum' : 'below the minimum'}
+              {result.recall.meets_minimum ? 'Varied enough' : 'Not varied enough'}
             </span>
           </div>
 
-          {result.recommendation && (
+          {advice && (
             <>
-              <p style={{ fontSize: '1.15rem', marginTop: 12 }}>
-                {result.recommendation.message}
-              </p>
-              {result.recommendation.why && (
-                <p className="muted">{result.recommendation.why}</p>
+              <p className="t-body">{advice.message}</p>
+              {advice.why && <p className="muted">{advice.why}</p>}
+              {advice.anaemia_tip && (
+                <div className="notice warn">{advice.anaemia_tip}</div>
               )}
-              {result.recommendation.anaemia_tip && (
-                <div className="notice warn">{result.recommendation.anaemia_tip}</div>
-              )}
-              <p className="muted tiny">{result.recommendation.hydration}</p>
+              {advice.hydration && <p className="muted tiny">{advice.hydration}</p>}
 
-              {result.recommendation.food_name && (
+              {advice.food_name && (
                 <p className="muted tiny">
-                  <strong>{result.recommendation.food_name}</strong>
-                  {result.recommendation.local_names?.dagbani &&
-                    ` (${result.recommendation.local_names.dagbani})`}
-                  {' · '}{result.recommendation.reason}
-                  {result.recommendation.alternatives?.length > 0 &&
-                    <> · if she will not take it: {
-                      result.recommendation.alternatives.join(', ')}</>}
+                  <strong>{advice.food_name}</strong>
+                  {advice.local_names?.dagbani && ` (${advice.local_names.dagbani})`}
+                  {advice.reason && ` · ${advice.reason}`}
+                  {advice.alternatives?.length > 0 &&
+                    ` · or ${advice.alternatives.join(', ')}`}
                 </p>
               )}
             </>
@@ -292,11 +305,7 @@ function Bench() {
         </div>
       )}
 
-      <p className="muted tiny">
-        Dietary diversity is a screening measure, not a diagnosis. It tells a
-        health worker where to look; it does not by itself say a woman or child
-        is malnourished.
-      </p>
+      <p className="muted tiny caveat">A screening measure, not a diagnosis.</p>
     </>
   )
 }

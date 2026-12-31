@@ -1,0 +1,304 @@
+/* Screens about a woman and her care: the dashboard, the patient list and
+   record, visits, enrolment and the facility board. */
+
+/* ── Shared by these screens ────────────────────────────────────────── */
+
+/* A part of a screen that did not load: one line and a way to try again. */
+.loadfail { display: flex; align-items: center; gap: 10px; font-size: 14px; line-height: 20px; color: var(--ink-2); }
+.loadfail svg { flex: 0 0 auto; color: var(--medium); }
+.loadfail span { flex: 1; min-width: 0; }
+
+/* A list of label and value rows sits closer to its card's edges. */
+.card-body.rows { padding-top: 2px; padding-bottom: 6px; }
+.card-body > .empty { padding: 12px 0 8px; }
+.card-foot .go { display: inline-flex; align-items: center; gap: 4px; }
+/* A card whose heading is the label of the one field inside it. */
+.card-head label { font: inherit; letter-spacing: inherit; color: inherit; margin: 0; }
+
+/* A group of choices with its own caption, where a label has no single field. */
+.choice { border: 0; padding: 0; min-width: 0; }
+.choice legend { padding: 0; margin-bottom: 6px; font: 600 13px/18px var(--font); color: var(--ink-2); }
+
+/* The hold fill follows the progress the button sets. */
+.critical-result { margin-top: 8px; }
+
+/* ── Dashboard ──────────────────────────────────────────────────────── */
+
+.dash-row { margin-top: 16px; }
+.dash-row > .card { display: flex; flex-direction: column; }
+.dash-row > .card > .card-body { flex: 1; }
+.card-body.quicklist { padding-top: 0; padding-bottom: 6px; }
+@media (min-width: 761px) and (max-width: 1100px) { .dash-row > .card:last-child { grid-column: 1 / -1; } }
+
+.tasklist { list-style: none; margin: 0; padding: 0; }
+.taskrow { display: flex; gap: 14px; padding: 9px 0; border-bottom: 1px solid var(--line-soft); font-size: 15px; line-height: 20px; }
+.taskrow:first-child { padding-top: 0; }
+.taskrow:last-child { border-bottom: 0; padding-bottom: 0; }
+.taskrow .when { color: var(--muted); flex: 0 0 54px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.taskrow .when.late { color: var(--medium); font-weight: 600; }
+.taskrow .what { display: block; font-weight: 600; text-decoration: none; }
+.taskrow a.what:hover { text-decoration: underline; }
+.taskrow .why { display: block; color: var(--muted); font-size: 13px; line-height: 18px; }
+
+/* An open emergency: the one red surface on the screen. */
+.emgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap: 12px; }
+.emcard {
+  border: 1px solid var(--high-line); border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--pane-solid) 86%, var(--emergency));
+  padding: 16px;
+}
+.emcard .top { display: flex; align-items: baseline; gap: 10px; margin-bottom: 4px; }
+.emcard .who { font: 600 17px/22px var(--font); letter-spacing: -.02em; margin: 0; }
+.emcard .at { font-size: 13px; line-height: 18px; color: var(--muted); flex: 0 0 auto; }
+.emcard .spacer { flex: 1; }
+.emcard .what { font-size: 15px; line-height: 20px; color: var(--ink-2); }
+.emcard .far { font-size: 13px; line-height: 18px; color: var(--muted); margin: 2px 0 0; }
+.emcard .state { margin: 10px 0; }
+.emcard .notice { margin: 0 0 10px; font-size: 13px; line-height: 18px; }
+/* Side by side only where the confirm button keeps its words on one line;
+   otherwise it takes the full width and "Open record" goes beneath it. */
+.emcard .acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; margin-top: 12px; max-width: 520px; }
+.emcard .acts > .critical { flex: 1 1 250px; }
+.emcard .acts > .btn { flex: 1 1 120px; }
+:root[data-sun="on"] .emcard { background: #fff; border: 2px solid #8A0000; }
+
+/* ── Patients ───────────────────────────────────────────────────────── */
+
+.patient-search { flex: 1 1 260px; }
+.pager .icon { width: 44px; min-height: 44px; }
+
+/* ── Visits ─────────────────────────────────────────────────────────── */
+
+.duebar {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  margin: 26px 0 12px; text-shadow: var(--text-shadow);
+}
+.duebar .band-head { margin: 0; }
+.tile-chev { color: var(--muted); flex: 0 0 auto; }
+
+/* ── Facility board ─────────────────────────────────────────────────── */
+
+.case .t-headline { margin: 0; }
+.card > .case-why { margin-top: 12px; font: 400 17px/22px var(--font); letter-spacing: -.02em; }
+.case-facts { list-style: none; margin-top: 0; margin-bottom: 16px; padding: 0; display: grid; gap: 8px; font-size: 14px; line-height: 20px; }
+.case-facts li { display: flex; align-items: flex-start; gap: 10px; }
+.case-facts svg { color: var(--muted); flex: 0 0 16px; margin-top: 2px; }
+.case-facts small { display: block; color: var(--muted); font-size: 13px; line-height: 18px; }
+
+/* ── Patient record ─────────────────────────────────────────────────── */
+
+.person-head { display: flex; align-items: center; gap: 16px; margin-bottom: 14px; text-shadow: var(--text-shadow); }
+.person-head .avatar { width: 62px; height: 62px; flex: 0 0 62px; font-size: 21px; text-shadow: none; }
+.person-head h1 { margin: 0; font: 700 28px/34px var(--font-display); letter-spacing: -.018em; }
+.person-head .meta { color: var(--ink-2); font-size: 15px; line-height: 20px; margin-top: 2px; }
+/* Her risk, said once, beside her name. It stands on the picture, so it is
+   solid rather than tinted glass. */
+.person-head .pill { text-shadow: none; background: var(--pane-solid); }
+.person-head .pill:not(.high, .medium, .low) { color: var(--p-ink-2); }
+.person-head .pill.high { background: color-mix(in srgb, var(--pane-solid) 84%, var(--emergency)); }
+.person-head .pill.medium { background: color-mix(in srgb, var(--pane-solid) 80%, #E9960F); }
+.person-head .pill.low { background: color-mix(in srgb, var(--pane-solid) 84%, #10965E); }
+:root[data-sun="on"] .person-head .pill { background: #fff; }
+.person-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+
+/* The record: three columns where there is room, one task-ordered column
+   where there is not. */
+.record-grid { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1.1fr) minmax(0, .85fr); align-items: start; }
+.record-col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.record-col > .card + .card { margin-top: 0; }
+.record-grid + .card { margin-top: 16px; }
+@media (max-width: 1100px) {
+  .record-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .record-col.last { grid-column: 1 / -1; flex-direction: row; align-items: flex-start; }
+  .record-col.last > .card { flex: 1; min-width: 0; }
+}
+@media (max-width: 760px) {
+  .record-grid { grid-template-columns: minmax(0, 1fr); }
+  .record-col.last { flex-direction: column; align-items: stretch; }
+}
+
+.concerns { margin: 0; padding-left: 18px; font-size: 15px; line-height: 20px; }
+.concerns li + li { margin-top: 6px; }
+
+.factrow {
+  display: flex; align-items: center; gap: 10px;
+  padding: 11px 0; border-bottom: 1px solid var(--line-soft); font-size: 15px; line-height: 20px;
+}
+.factrow:last-child { border-bottom: 0; }
+.factrow svg { color: var(--muted); flex: 0 0 16px; }
+.factrow .k { color: var(--ink-2); }
+.factrow .spacer { flex: 1; }
+.factrow .v { font-weight: 600; text-align: right; }
+.factrow .v small { display: block; font-weight: 400; color: var(--muted); font-size: 13px; line-height: 18px; }
+
+.summary-row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line-soft); font-size: 15px; line-height: 20px; }
+.summary-row:last-child { border-bottom: 0; }
+.summary-row .k { color: var(--ink-2); }
+.summary-row .spacer { flex: 1; }
+.summary-row .v { font-weight: 600; text-align: right; }
+
+/* An open emergency on her record. */
+.emergency-body { display: grid; gap: 14px; }
+.emergency-body > p, .emergency-body .notice { margin: 0; }
+.emergency-body > .quiet { justify-self: start; margin-left: -14px; }
+.minor-head { font: 600 13px/18px var(--font); color: var(--muted); margin: 0 0 6px; }
+.dismiss { display: grid; gap: 10px; }
+.pair { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; }
+.pair > .critical { flex: 1 1 200px; }
+.whereabouts { margin-top: 12px; }
+.whereabouts .meta { margin: 0 0 10px; }
+.whereabouts input { flex: 1; min-width: 0; }
+.outcome { border-top: 1px solid var(--line-soft); padding-top: 14px; }
+.outcome .field { margin-bottom: 12px; }
+
+/* The drivers, while they are being called.
+ *
+ * Position is the information: down the list is down the queue. Weight carries
+ * state before colour does, so it reads in sunlight: a driver not yet tried is
+ * lighter than one ringing, and the one on the way is the heaviest thing here. */
+.cascade { list-style: none; margin: 0 0 4px; padding: 0; }
+.cascade__step {
+  display: flex; align-items: baseline; gap: 12px;
+  padding: 10px 0 10px 14px;
+  border-left: 3px solid var(--line);
+  border-bottom: 1px solid var(--line-soft);
+}
+.cascade__step:last-child { border-bottom: 0; }
+.cascade__who { flex: 1; min-width: 0; font: 600 15px/20px var(--font); }
+.cascade__who small { display: block; font-weight: 400; color: var(--muted); font-size: 13px; line-height: 18px; margin-top: 2px; }
+.cascade__who a { color: var(--green-ink); font-weight: 600; }
+.cascade__state { text-align: right; font: 600 13px/18px var(--font); color: var(--ink-2); white-space: nowrap; }
+.cascade__state small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; line-height: 16px; margin-top: 2px; }
+/* Ringing right now: the only thing still in motion. */
+.cascade__step.offered { border-left-color: var(--medium); }
+.cascade__step.offered .cascade__state { color: var(--medium); }
+/* Somebody is coming. */
+.cascade__step.accepted { border-left-color: var(--low); background: var(--low-bg); }
+.cascade__step.accepted .cascade__state { color: var(--low); }
+/* Tried and over: legible, because who declined is worth keeping, but quiet. */
+.cascade__step.declined, .cascade__step.no_answer, .cascade__step.cancelled { color: var(--muted); }
+.cascade__step.declined .cascade__who, .cascade__step.no_answer .cascade__who { font-weight: 500; }
+/* Not yet rung: lighter than everything above it, and still on the list. */
+.cascade__step.waiting { border-left-style: dashed; color: var(--muted); }
+.cascade__step.waiting .cascade__who { font-weight: 500; }
+
+/* History, newest first: what happened on the left, when on the right. */
+.timeline { list-style: none; margin: 0; padding: 0; font-size: 14px; line-height: 20px; }
+.timeline .item { display: flex; align-items: baseline; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--line-soft); }
+.timeline .item:first-child { padding-top: 0; }
+.timeline .item:last-child { border-bottom: 0; padding-bottom: 0; }
+.timeline .what { font: 600 15px/20px var(--font); }
+.timeline .when { color: var(--muted); font-size: 13px; line-height: 18px; white-space: nowrap; flex: 0 0 auto; }
+@media (max-width: 560px) {
+  .timeline .item { flex-direction: column; gap: 2px; }
+}
+
+/* Recording a visit. */
+.visit { max-width: 720px; }
+.signrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line-soft); }
+.signrow:last-child { border-bottom: 0; }
+.signrow .k { font: 600 15px/20px var(--font); }
+.signrow .chips { flex: 0 0 auto; flex-wrap: nowrap; }
+.signrow .chip { min-height: 44px; min-width: 62px; justify-content: center; }
+.fieldpair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
+.fieldpair .field { margin-bottom: 14px; }
+@media (max-width: 560px) { .fieldpair { grid-template-columns: minmax(0, 1fr); } }
+.visit-result { margin-top: 16px; }
+
+/* ── Care circle ────────────────────────────────────────────────────── */
+
+.circle-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 16px; }
+@media (max-width: 560px) { .circle-grid { grid-template-columns: minmax(0, 1fr); } }
+.circle-member { font-size: 14px; line-height: 20px; min-width: 0; }
+.circle-member .role { display: flex; align-items: center; gap: 7px; font: 600 13px/18px var(--font); color: var(--ink-2); }
+.circle-member .role svg { color: var(--muted); flex: 0 0 auto; }
+/* What this person is for. */
+.circle-member .delay { color: var(--muted); font-size: 13px; line-height: 18px; margin-bottom: 8px; }
+.circle-member .who { font: 600 15px/20px var(--font); display: flex; align-items: center; gap: 6px; }
+.circle-member .who svg { color: var(--low); flex: 0 0 auto; }
+.circle-member.missing .who { color: var(--muted); font-weight: 400; }
+.circle-member .callnum { display: flex; width: max-content; max-width: 100%; }
+.circle-member .gap { color: var(--medium); font: 600 13px/18px var(--font); }
+.circle-edit { margin-top: 8px; }
+.circle-edit.quiet { margin-left: -14px; }
+.circle-form { display: grid; gap: 10px; }
+.circle-form .field { margin-bottom: 0; }
+.circle-form .notice { margin: 0; }
+.circle-note { margin: 18px 0 0; }
+
+/* ── The contact spine ──────────────────────────────────────────────── */
+
+/* A ruler of the WHO antenatal schedule, not a progress bar. The marks sit on
+   the real week axis, so the way the schedule tightens toward term is visible
+   rather than averaged away into eight identical dots. */
+.spine { padding: 2px 0 0; }
+.spine__head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; font-size: 15px; line-height: 20px; margin-bottom: 34px; }
+.spine__behind { font: 600 12px/18px var(--font); color: var(--medium); background: var(--medium-bg); border-radius: var(--pill); padding: 1px 10px; }
+.spine__rule { position: relative; height: 2px; margin: 0 12px 26px; background: var(--line); }
+.spine__mark {
+  position: absolute; top: 50%; left: var(--at, 0); z-index: 1;
+  width: 13px; height: 13px; margin: -7px 0 0 -6.5px;
+  border-radius: 50%; background: var(--pane-solid); border: 2px solid var(--line-strong);
+}
+.spine__week { position: absolute; top: 15px; left: 50%; transform: translateX(-50%); font: 400 11px/13px var(--font); color: var(--muted); font-variant-numeric: tabular-nums; }
+/* Made. Solid, because it is the only state that is finished. */
+.spine__mark.done { background: var(--green); border-color: var(--green); }
+.spine__mark.done .spine__week { color: var(--green-ink); }
+/* Behind her and not made. A ring rather than a fill: the hole is the point. */
+.spine__mark.overdue { border-color: var(--medium); border-width: 3px; }
+.spine__mark.overdue .spine__week { color: var(--medium); font-weight: 700; }
+/* Three calls unanswered. It stops being a phone problem and becomes a visit. */
+.spine__mark.missed { border-color: var(--high); background: var(--high-bg); }
+.spine__mark.missed .spine__week { color: var(--high); font-weight: 700; }
+.spine__mark.no_consent { border-style: dashed; }
+/* Where she is now. Under the marks, so it never hides one. */
+.spine__now { position: absolute; top: -11px; bottom: -11px; left: var(--at, 0); width: 2px; margin-left: -1px; background: var(--ink-2); z-index: 0; }
+.spine__now span { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); margin-bottom: 3px; font: 700 11px/13px var(--font); color: var(--ink-2); white-space: nowrap; }
+.spine__legend { margin: 0; }
+
+/* ── Enrolment wizard ───────────────────────────────────────────────── */
+
+.wizard { max-width: 720px; }
+.wizard > .eyebrow { margin-bottom: 6px; text-shadow: var(--text-shadow); }
+/* Where she is in four steps. Done is a tick, now is solid, ahead is hollow:
+   three states that survive greyscale because the shapes differ. */
+.stepper { list-style: none; margin: 18px 0 22px; padding: 0; display: flex; gap: 8px; }
+.stepper li { flex: 1; display: flex; flex-direction: column; gap: 8px; min-width: 0; position: relative; }
+.stepper li::before { content: ""; position: absolute; top: 13px; left: 30px; right: -8px; height: 2px; background: var(--line); }
+.stepper li:last-child::before { display: none; }
+.stepper li.done::before { background: var(--green); }
+.stepper-dot {
+  width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
+  font: 700 13px/1 var(--font-rounded); background: var(--fill); border: 2px solid var(--line-strong);
+  color: var(--ink-2); position: relative; z-index: 1;
+}
+.stepper li.done .stepper-dot { background: var(--action-bg); border-color: var(--action-bg); color: var(--action-ink); }
+.stepper li.now .stepper-dot { background: var(--selected-bg); border-color: var(--selected-bg); color: var(--selected-ink); }
+.stepper-name { font: 600 13px/18px var(--font); color: var(--muted); }
+.stepper li.now .stepper-name { color: var(--ink); }
+.on-wall > .stepper .stepper-name, .on-wall > .wizard > .stepper .stepper-name { text-shadow: var(--text-shadow); }
+@media (max-width: 560px) { .stepper li:not(.now) .stepper-name { display: none; } .stepper li.now { flex: 3; } }
+
+/* What she is agreeing to, read out, and one answer. */
+.consent ul { margin: 0 0 16px; padding-left: 20px; display: grid; gap: 8px; font-size: 16px; line-height: 22px; }
+.consent .check { min-height: 52px; padding: 14px 0; border-top: 1px solid var(--line-soft); font-weight: 600; cursor: pointer; }
+.consent .check input { width: 22px; height: 22px; }
+.consent .help { margin: 0; }
+
+.wizard-done { margin-top: 16px; }
+
+/* Back and Next stay in reach of a thumb, above the bar, while the form
+   scrolls under them. */
+.wizard-actions { margin-top: 16px; gap: 8px; }
+@media (max-width: 900px) {
+  .wizard-actions {
+    position: sticky; bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 20px);
+    padding: 8px; margin-top: 10px; z-index: 5; border-radius: var(--pill);
+    background: color-mix(in srgb, var(--pane-solid) 72%, transparent);
+    -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6);
+    box-shadow: var(--sh-sm);
+    /* The bar is a light surface of its own, so what is on it is pane ink. */
+    --ink: var(--p-ink); --ink-2: var(--p-ink-2); --muted: var(--p-muted);
+    --fill: var(--p-fill); --fill-2: var(--p-fill-2); --green-ink: var(--p-link);
+  }
+}

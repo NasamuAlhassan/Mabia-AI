@@ -1,0 +1,148 @@
+/* The environment and the glass.
+ *
+ * .wall         the wallpaper, fixed behind everything (painted by glass/wallpaper.js)
+ * .glass        the floating control layer: bars, menus, toasts
+ * .glass.clear  the same, over imagery; what is on it is white
+ * panes         .card, .tile, .person and .pane: content, each its own piece of glass
+ *
+ * One light source, upper left, shared by the wallpaper and every highlight.
+ * glass/liquid.js adds true edge refraction in Chromium and keeps --lx / --ly
+ * pointed at the pointer for the sheen; everything here is what a surface
+ * looks like without it.
+ */
+
+.wall {
+  position: fixed; inset: 0; z-index: -1;
+  background-color: var(--ground);
+  background-image: var(--wall, none), var(--wall-fallback);
+  background-position: center top; background-size: cover; background-repeat: no-repeat;
+  transform: translateZ(0);
+}
+:root { --wall-fallback: linear-gradient(180deg, #356169, #628c8a 15%, #b9b59d 27%, #c99a68 35%, #55724b 46%, #2f4f39 58%, #1b3528); }
+:root[data-theme="dark"] { --wall-fallback: linear-gradient(180deg, #03090c, #143037 26%, #80452a 36%, #0c2420 46%, #050f0d); }
+/* A quiet scrim deepens the land below the horizon, so white headings stay
+   legible wherever the page has scrolled to. */
+.wall::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: var(--scrim); }
+:root[data-sun="on"] .wall { display: none; }
+
+/* ── The floating layer ─────────────────────────────────────────────── */
+
+.glass {
+  position: relative; isolation: isolate;
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(16px) saturate(1.8);
+  backdrop-filter: blur(16px) saturate(1.8);
+  box-shadow:
+    inset 0 0 0 .5px var(--rim-soft),             /* hairline */
+    inset 1.5px 1.5px 0 -.5px var(--rim),         /* light on the upper-left bevel */
+    inset -1px -1px 0 -.5px var(--rim-soft),      /* bounce light on the far bevel */
+    inset 0 -10px 20px -14px var(--rim-shadow),   /* thickness: the lower lip darkens */
+    var(--sh-sm);
+  transition: transform .5s var(--spring), box-shadow .3s var(--ease), background-color .3s var(--ease);
+}
+.glass.clear {
+  background: var(--glass-clear);
+  box-shadow:
+    inset 0 0 0 .5px rgba(255, 255, 255, .32),
+    inset 1.5px 1.5px 0 -.5px rgba(255, 255, 255, .7),
+    inset -1px -1px 0 -.5px rgba(255, 255, 255, .22),
+    inset 0 -12px 24px -16px rgba(0, 0, 0, .35),
+    0 12px 32px rgba(0, 0, 0, .18), 0 1px 3px rgba(0, 0, 0, .14);
+  text-shadow: 0 1px 1px rgba(0, 0, 0, .14);
+}
+/* The sheen: a soft highlight where the light lands, nudged by the pointer. */
+.glass::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 0;
+  background: radial-gradient(140% 90% at var(--lx, 22%) var(--ly, -30%), rgba(255, 255, 255, .34), rgba(255, 255, 255, .06) 38%, transparent 62%);
+  mix-blend-mode: soft-light; opacity: .9; transition: opacity .35s var(--ease);
+}
+.glass > * { position: relative; z-index: 1; }
+:root[data-theme="dark"] .glass::after { opacity: .55; }
+/* Touched, glass swells a little and lights up. */
+.glass.pressable.pressed { transform: scale(1.03); }
+.glass.pressable.pressed::after { opacity: 1; }
+/* With refraction running, liquid.js supplies the backdrop filter; a little
+   tint stays for legibility. */
+.lg-on .glass { background: color-mix(in srgb, var(--glass) 82%, transparent); }
+.lg-on .glass.clear { background: var(--glass-clear); }
+
+/* ── Panes ──────────────────────────────────────────────────────────── */
+
+.card, .tile, .person, .pane {
+  position: relative; isolation: isolate;
+  border: 0;
+  border-radius: var(--radius);
+  /* The sheen is the first layer; the tint is the second. */
+  --pane-bg:
+    radial-gradient(120% 70% at var(--lx, 16%) var(--ly, -22%), var(--sheen), transparent 62%),
+    var(--pane);
+  background: var(--pane-bg);
+  -webkit-backdrop-filter: blur(var(--pane-blur)) saturate(1.7);
+  backdrop-filter: blur(var(--pane-blur)) saturate(1.7);
+  /* Thickness: light pools just inside the upper rim and the lower lip darkens. */
+  box-shadow:
+    inset 0 1px 16px -8px rgba(255, 255, 255, .5),
+    inset 0 -12px 20px -14px var(--rim-shadow),
+    var(--sh-sm);
+}
+:root[data-theme="dark"] :is(.card, .tile, .person, .pane) {
+  box-shadow: inset 0 1px 16px -8px rgba(255, 255, 255, .16), inset 0 -12px 20px -14px var(--rim-shadow), var(--sh-sm);
+}
+
+/* The lit rim: a ring one pixel wide whose light falls away from the upper
+   left, with a little returning at the far corner. */
+.card::after, .tile::after, .person::after, .pane::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1.25px;
+  pointer-events: none; z-index: 3;
+  background: linear-gradient(150deg, #fff, rgba(255, 255, 255, .5) 18%, rgba(255, 255, 255, .12) 44%, rgba(255, 255, 255, .08) 68%, rgba(255, 255, 255, .55));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+:root[data-theme="dark"] :is(.card, .tile, .person, .pane)::after { opacity: .6; }
+
+/* A pane inside a pane is not a second sheet of glass: it is a quiet inset. */
+:is(.card, .tile, .person, .pane) :is(.card, .tile, .person, .pane) {
+  background: var(--fill);
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+  box-shadow: none;
+  border-radius: var(--radius-sm);
+}
+:is(.card, .tile, .person, .pane) :is(.card, .tile, .person, .pane)::after { display: none; }
+
+/* A status edge: a short bar inside the left edge, the way a calendar marks an
+   event. Set data-edge="red|amber|green" on any pane. */
+[data-edge]::before, .tile::before {
+  content: ""; position: absolute; left: 0; top: 16px; bottom: 16px; width: 4px;
+  border-radius: 0 4px 4px 0; background: var(--accent, transparent); z-index: 2;
+}
+[data-edge="red"], .tile.risk-red { --accent: var(--emergency); }
+[data-edge="amber"], .tile.risk-amber { --accent: var(--ochre); }
+[data-edge="green"], .tile.risk-green { --accent: var(--low); }
+[data-edge="none"] { --accent: transparent; }
+
+/* ── Fallbacks ──────────────────────────────────────────────────────── */
+
+/* Less transparency asked for, or a device too modest to blur: solid panes. */
+:root[data-material="solid"] :is(.card, .tile, .person, .pane) {
+  background: var(--pane-solid);
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+:root[data-material="solid"] .glass { background: var(--pane-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
+:root[data-material="solid"] .glass.clear { background: rgba(12, 30, 22, .9); }
+:root[data-material="solid"] .on-wall :is(button, .btn, .chip, input, select, textarea) { -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+/* Sunlight: paper and ink. */
+:root[data-sun="on"] :is(.card, .tile, .person, .pane, .glass, .glass.clear) {
+  background: #fff;
+  -webkit-backdrop-filter: none !important; backdrop-filter: none !important;
+  box-shadow: none; border: 1.5px solid #000; text-shadow: none;
+}
+:root[data-sun="on"] :is(.card, .tile, .person, .pane)::after,
+:root[data-sun="on"] .glass::after { display: none; }
+:root[data-sun="on"] [data-edge]::before, :root[data-sun="on"] .tile::before { background: #000; }
+
+@media (prefers-contrast: more) {
+  .glass, .card, .tile, .person, .pane { box-shadow: inset 0 0 0 1px var(--line-strong), var(--sh-sm); }
+}

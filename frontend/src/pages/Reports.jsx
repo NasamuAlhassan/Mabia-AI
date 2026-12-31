@@ -1,11 +1,11 @@
-import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import Metrics from './Metrics'
 import Nutrition from './Nutrition'
 import Tabs from '../components/Tabs'
 import * as I from '../components/Icons'
 
-// Two reports that answer different questions, behind one word in the rail.
+// Two reports that answer different questions, behind one word in the
+// navigation.
 //
 // Indicators answer "is the programme working". Nutrition answers "what is
 // happening in these households, and did the advice land". A supervisor wants
@@ -20,7 +20,7 @@ export default function Reports() {
     <>
       <h1>Reports</h1>
       <p className="sub">
-        What the programme is achieving, and what the households are eating.
+        How the programme is doing, and how its households are eating.
       </p>
 
       <Tabs label="Reports" value={view} onChange={set} items={[

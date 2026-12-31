@@ -1,0 +1,210 @@
+/* Base: the page, type, controls, and the handful of utilities every screen uses. */
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+html { background: var(--ground); }
+html, body, #root { min-height: 100%; }
+
+/* The ground colour is on the root, not the body: a body with its own
+   background would paint over the wallpaper, which sits behind the page. */
+body {
+  margin: 0;
+  color: var(--ink);
+  font: 400 15px/22px var(--font);
+  letter-spacing: -.01em;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-optical-sizing: auto;
+  text-rendering: optimizeLegibility;
+}
+
+a { color: inherit; text-underline-offset: 3px; }
+p { margin: 0 0 12px; }
+strong, b { font-weight: 650; }
+small { font-size: 13px; }
+hr { border: 0; border-top: 1px solid var(--line-soft); margin: 16px 0; }
+code { font: 500 13px/18px var(--font-mono); color: var(--green-ink); }
+
+/* The type scale: size / line height / tracking, after the system's own. */
+.t-large { font: 700 34px/41px var(--font-display); letter-spacing: -.02em; }
+.t-title1 { font: 700 28px/34px var(--font-display); letter-spacing: -.018em; }
+.t-title2 { font: 700 22px/28px var(--font-display); letter-spacing: -.015em; }
+.t-title3 { font: 600 20px/25px var(--font-display); letter-spacing: -.012em; }
+.t-headline { font: 600 17px/22px var(--font); letter-spacing: -.02em; }
+.t-body { font: 400 17px/22px var(--font); letter-spacing: -.02em; }
+.t-callout { font: 400 16px/21px var(--font); letter-spacing: -.015em; }
+.t-sub { font: 400 15px/20px var(--font); letter-spacing: -.01em; }
+.t-foot { font: 400 13px/18px var(--font); letter-spacing: 0; }
+.t-cap { font: 400 12px/16px var(--font); letter-spacing: 0; }
+.t-num { font-family: var(--font-rounded); font-variant-numeric: tabular-nums; }
+
+h1, h2, h3, h4 { margin: 0; text-wrap: balance; }
+h2 { font: 600 20px/25px var(--font-display); letter-spacing: -.012em; margin: 0 0 6px; }
+h3 { font: 600 16px/21px var(--font); letter-spacing: -.015em; margin: 0 0 4px; }
+h4 { font: 600 15px/20px var(--font); margin: 0 0 4px; }
+
+/* ── Buttons ────────────────────────────────────────────────────────── */
+
+button, .btn {
+  font: 600 15px/20px var(--font);
+  letter-spacing: -.01em;
+  cursor: pointer;
+  border: 1px solid transparent;
+  background: var(--fill);
+  color: var(--ink);
+  padding: 10px 18px;
+  min-height: 44px;
+  border-radius: var(--pill);
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  text-decoration: none;
+  text-shadow: none;
+  transition: background-color .18s var(--ease), border-color .18s var(--ease),
+              color .18s var(--ease), transform .4s var(--spring), opacity .18s var(--ease);
+}
+button:hover, .btn:hover { background: var(--fill-2); }
+button:active:not(:disabled), .btn:active { transform: scale(.96); transition-duration: .12s; }
+button:disabled, .btn[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
+
+button.primary, .btn.primary, a.btn.primary { background: var(--action-bg); color: var(--action-ink); }
+button.primary:hover, .btn.primary:hover, a.btn.primary:hover { background: var(--action-bg-press); }
+button.danger, .btn.danger { background: var(--emergency); color: #fff; }
+button.danger:hover, .btn.danger:hover { background: var(--emergency-press); }
+button.quiet, .btn.quiet { background: none; color: var(--green-ink); }
+button.quiet:hover, .btn.quiet:hover { background: var(--fill); }
+button.wide, .btn.wide { width: 100%; }
+button.small, .btn.small { padding: 6px 14px; min-height: 36px; font-size: 13px; line-height: 18px; }
+button.icon, .btn.icon { width: 40px; min-height: 40px; padding: 0; border-radius: 50%; }
+button svg, .btn svg { flex: 0 0 auto; }
+
+/* Controls that stand straight on the wallpaper get a thin frost of their own;
+   the same controls inside a pane or a bar do not. Both rules carry no
+   specificity, so the second wins by order and neither fights a component. */
+:where(.on-wall) :where(button, .btn, .chip, input, select, textarea):where(:not(.primary, .danger, .quiet)) {
+  -webkit-backdrop-filter: blur(18px) saturate(1.4);
+  backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow: inset 0 0 0 .5px var(--line-soft);
+}
+:where(.card, .tile, .person, .pane, .glass, .menu-panel, .notice) :where(button, .btn, .chip, input, select, textarea) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: none;
+}
+
+/* ── Fields ─────────────────────────────────────────────────────────── */
+
+input, select, textarea {
+  font: 400 16px/22px var(--font);
+  letter-spacing: -.012em;
+  color: var(--ink);
+  background: var(--card);
+  border: 1px solid var(--field-border);
+  border-radius: var(--radius-sm);
+  padding: 11px 14px;
+  min-height: 46px;
+  width: 100%;
+  transition: border-color .18s var(--ease), box-shadow .18s var(--ease), background-color .18s var(--ease);
+}
+textarea { min-height: 96px; resize: vertical; }
+select { padding-right: 34px; }
+input::placeholder, textarea::placeholder { color: var(--placeholder); }
+input[type="checkbox"], input[type="radio"] {
+  accent-color: var(--action-bg); min-height: 0; width: 18px; height: 18px; padding: 0; flex: 0 0 auto;
+}
+input[type="file"] { padding: 8px 10px; }
+input:focus, select:focus, textarea:focus {
+  outline: none;
+  border-color: var(--green);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 28%, transparent);
+}
+:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--green) 62%, transparent);
+  outline-offset: 2px;
+}
+.on-wall :focus-visible { outline-color: rgba(255, 255, 255, .85); }
+.on-wall :is(.card, .tile, .person, .pane, .glass, .menu-panel) :focus-visible { outline-color: color-mix(in srgb, var(--green) 62%, transparent); }
+:root[data-sun="on"] :focus-visible { outline: 3px solid #000; }
+
+label { display: block; font: 600 13px/18px var(--font); letter-spacing: 0; margin-bottom: 6px; color: var(--ink-2); }
+:not(button).help { color: var(--muted); font-size: 13px; line-height: 18px; margin-top: 5px; }
+.field { margin-bottom: 14px; }
+.field:last-child { margin-bottom: 0; }
+.error { color: var(--emergency-700); font-size: 13px; line-height: 18px; margin-top: 4px; }
+
+/* A field with the icon inside it. */
+.topsearch { position: relative; }
+.topsearch input { padding-left: 42px; border-radius: var(--pill); }
+.topsearch svg { position: absolute; left: 15px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+
+/* A labelled tick box or radio, as one row and one target. */
+.check { display: flex; align-items: center; gap: 10px; font-weight: 400; font-size: 15px; line-height: 20px; color: var(--ink); margin: 0; }
+.check input { width: 18px; }
+
+/* An on/off switch, drawn inside a button that carries role="switch". */
+.switch { flex: 0 0 51px; width: 51px; height: 31px; border-radius: var(--pill); background: var(--fill-2); position: relative; transition: background-color .25s var(--ease); }
+.switch i { position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: #fff; box-shadow: 0 3px 8px rgba(0, 0, 0, .15), 0 3px 1px rgba(0, 0, 0, .06); transition: transform .45s var(--spring); }
+[aria-checked="true"] > .switch { background: var(--online); }
+[aria-checked="true"] > .switch i { transform: translateX(20px); }
+:root[data-sun="on"] .switch { border: 1.5px solid #000; }
+:root[data-sun="on"] .switch i { background: #000; box-shadow: none; top: 1px; left: 1px; }
+:root[data-sun="on"] [aria-checked="true"] > .switch { background: #fff; }
+
+/* ── Layout helpers ─────────────────────────────────────────────────── */
+
+.row { display: flex; align-items: center; gap: 10px; }
+.row .spacer, .spacer { flex: 1; }
+.row.wrap, .wrap { flex-wrap: wrap; }
+.row.top { align-items: flex-start; }
+.row.between { justify-content: space-between; }
+.row-lg { display: flex; align-items: center; gap: 14px; }
+.stack { display: flex; flex-direction: column; gap: 10px; }
+.stack.tight { gap: 4px; }
+.stack.loose { gap: 16px; }
+.grid { display: grid; gap: 16px; }
+.grid.g2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.grid.g3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.grid.g4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.grow { flex: 1; min-width: 0; }
+.end { margin-left: auto; }
+.center { text-align: center; }
+.right { text-align: right; }
+.nowrap { white-space: nowrap; }
+.measure { max-width: 64ch; }
+
+.muted { color: var(--muted); }
+.tiny { font-size: 13px; line-height: 18px; }
+.strong, .name, .today { font-weight: 600; }
+.num { font-variant-numeric: tabular-nums; }
+.tick { color: var(--low); }
+.why { color: var(--ink-2); font-size: 14px; line-height: 20px; }
+.meta { color: var(--muted); font-size: 13px; line-height: 18px; }
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+.spin {
+  width: 14px; height: 14px; border: 2px solid currentColor;
+  border-right-color: transparent; border-radius: 50%;
+  display: inline-block; animation: spin .7s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+@keyframes pulse { 50% { opacity: .55; } }
+
+@media (max-width: 1100px) { .grid.g3, .grid.g4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .grid.g2, .grid.g3, .grid.g4 { grid-template-columns: minmax(0, 1fr); } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important; animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important; scroll-behavior: auto !important;
+  }
+}
+
+@media print {
+  .wall, .topbar, .syncbar, .tabbar, .toaster { display: none !important; }
+  body { background: #fff; }
+}

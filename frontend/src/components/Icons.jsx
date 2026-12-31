@@ -41,6 +41,32 @@ export const Info = (p) => <S {...p}><circle cx="12" cy="12" r="9" /><path d="M1
 export const Download = (p) => <S {...p} size={p.size || 16}><path d="M12 3v12M7.5 10.5 12 15l4.5-4.5" /><path d="M4 20h16" /></S>
 export const Grid = (p) => <S {...p} size={p.size || 16}><rect x="3.5" y="3.5" width="7" height="7" rx="1.5" /><rect x="13.5" y="3.5" width="7" height="7" rx="1.5" /><rect x="3.5" y="13.5" width="7" height="7" rx="1.5" /><rect x="13.5" y="13.5" width="7" height="7" rx="1.5" /></S>
 export const List = (p) => <S {...p} size={p.size || 16}><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01" /></S>
+export const Close = (p) => <S {...p}><path d="M6 6l12 12M18 6 6 18" /></S>
+export const Plus = (p) => <S {...p}><path d="M12 5v14M5 12h14" /></S>
+export const Minus = (p) => <S {...p}><path d="M6 12h12" /></S>
+export const ArrowRight = (p) => <S {...p} size={p.size || 16}><path d="M5 12h14M12 5l7 7-7 7" /></S>
+export const ChevronLeft = (p) => <S {...p} size={p.size || 16}><path d="m15 18-6-6 6-6" /></S>
+export const ChevronDown = (p) => <S {...p} size={p.size || 16}><path d="m6 9 6 6 6-6" /></S>
+export const TrendUp = (p) => <S {...p} size={p.size || 16}><path d="m4 16 5.5-5.5 4 4L20 8" /><path d="M14.5 8H20v5.5" /></S>
+export const TrendDown = (p) => <S {...p} size={p.size || 16}><path d="m4 8 5.5 5.5 4-4L20 16" /><path d="M14.5 16H20v-5.5" /></S>
+export const Mail = (p) => <S {...p} size={p.size || 16}><rect x="3" y="5" width="18" height="14" rx="2.5" /><path d="m3.5 7.5 8.5 6 8.5-6" /></S>
+export const Message = (p) => <S {...p} size={p.size || 16}><path d="M4 5h16a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 20 17H10.5L6 20.5V17H4a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 4 5z" /></S>
+export const Mobile = (p) => <S {...p}><rect x="6.5" y="2.5" width="11" height="19" rx="2.6" /><path d="M9.5 6h5v4.5h-5z" /><path d="M9.6 14h.01M12 14h.01M14.4 14h.01M9.6 17.2h.01M12 17.2h.01M14.4 17.2h.01" /></S>
+export const Mic = (p) => <S {...p} size={p.size || 16}><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" /></S>
+export const Speaker = (p) => <S {...p} size={p.size || 16}><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" /><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11" /></S>
+export const Mute = (p) => <S {...p} size={p.size || 16}><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" /><path d="m16 9.5 5 5M21 9.5l-5 5" /></S>
+export const Wave = (p) => <S {...p} size={p.size || 16}><path d="M4 10v4M8 6v12M12 9v6M16 4v16M20 10v4" /></S>
+export const Play = (p) => <S {...p} size={p.size || 16}><path d="M8 5.5v13l10.5-6.5z" fill="currentColor" /></S>
+export const Record = (p) => <S {...p} size={p.size || 16}><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="4.4" fill="currentColor" stroke="none" /></S>
+export const Stop = (p) => <S {...p} size={p.size || 16}><circle cx="12" cy="12" r="9" /><rect x="8.4" y="8.4" width="7.2" height="7.2" rx="1.4" fill="currentColor" stroke="none" /></S>
+export const Refresh = (p) => <S {...p} size={p.size || 16}><path d="M20 11a8 8 0 1 0-2.3 6.3" /><path d="M20 4.5V11h-6.5" /></S>
+export const Upload = (p) => <S {...p} size={p.size || 16}><path d="M12 15V3M7.5 7.5 12 3l4.5 4.5" /><path d="M4 20h16" /></S>
+export const Trash = (p) => <S {...p} size={p.size || 16}><path d="M4.5 6.5h15M9.5 6.5V4h5v2.5M6.5 6.5l1 13.5h9l1-13.5M10 10.5v6M14 10.5v6" /></S>
+export const Sun = (p) => <S {...p} size={p.size || 16}><circle cx="12" cy="12" r="4" /><path d="M12 2.5V5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8" /></S>
+export const Moon = (p) => <S {...p} size={p.size || 16}><path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11z" /></S>
+export const Globe = (p) => <S {...p} size={p.size || 16}><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" /></S>
+export const Clinic = (p) => <S {...p} size={p.size || 16}><path d="M4 21V7.5L12 3l8 4.5V21" /><path d="M9.5 21v-5h5v5M12 8v5M9.5 10.5h5" /></S>
+export const Flag = (p) => <S {...p} size={p.size || 16}><path d="M5 21V4M5 4.5h11l-2 4 2 4H5" /></S>
 export const Logo = ({ size = 34 }) => (
   <svg width={size} height={size} viewBox="0 0 32 32" fill="none" aria-hidden="true">
     <path d="M16 3 5 7.2v7.6c0 6.9 4.6 12.4 11 14.2 6.4-1.8 11-7.3 11-14.2V7.2z"

@@ -11,8 +11,8 @@ export default defineConfig({
         name: 'Mabia AI',
         short_name: 'Mabia',
         description: 'CHPS emergency response, voice outreach and nutrition coordination',
-        theme_color: '#06281B',
-        background_color: '#ffffff',
+        theme_color: '#1E3529',
+        background_color: '#1E3529',
         display: 'standalone',
         start_url: '/',
         icons: [
@@ -23,7 +23,7 @@ export default defineConfig({
         // The app shell is cached so a worker can open it with no signal at
         // all. Data is served from IndexedDB, never from a stale API cache --
         // a cached worklist that looks current is worse than none.
-        globPatterns: ['**/*.{js,css,html,svg,woff2}'],
+        globPatterns: ['**/*.{js,css,html,svg}'],
         navigateFallback: 'index.html',
         runtimeCaching: []
       }

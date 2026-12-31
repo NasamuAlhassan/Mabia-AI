@@ -1,39 +1,34 @@
 import { useSearchParams } from 'react-router-dom'
 import Setup from './Setup'
-import Simulator from './Simulator'
 import Voice from './Voice'
 import Tabs from '../components/Tabs'
 import * as I from '../components/Icons'
 
-// Everything operational, and nothing clinical.
+// How the service runs, and nothing clinical: how calls are placed, and the
+// languages they are spoken in.
 //
-// The call simulator lives here rather than in the rail: a CHO has no reason to
-// answer a simulated handset, and giving a developer tool a fifth of her
-// primary navigation told anyone looking that the app is a demo harness.
+// The Language tab keeps the address ?view=voice, which older links and the
+// /voice redirect already point at.
 
 export default function Settings() {
   const [params, setParams] = useSearchParams()
-  const view = ['voice', 'calls'].includes(params.get('view'))
-    ? params.get('view') : 'service'
+  const view = params.get('view') === 'voice' ? 'voice' : 'service'
   const set = (v) => setParams(v === 'service' ? {} : { view: v })
 
   return (
     <>
       <h1>Settings</h1>
       <p className="sub">
-        Telephony, language and the tools for proving the flow without a SIM.
+        How calls are placed, and the languages they are spoken in.
       </p>
 
       <Tabs label="Settings" value={view} onChange={set} items={[
         { key: 'service', label: 'Service', Icon: I.Gear },
-        { key: 'voice', label: 'Voice', Icon: I.Radio },
-        { key: 'calls', label: 'Test calls', Icon: I.Phone },
+        { key: 'voice', label: 'Language', Icon: I.Globe },
       ]} />
 
       <div className="view">
-        {view === 'service' && <Setup />}
-        {view === 'voice' && <Voice />}
-        {view === 'calls' && <Simulator />}
+        {view === 'service' ? <Setup /> : <Voice />}
       </div>
     </>
   )

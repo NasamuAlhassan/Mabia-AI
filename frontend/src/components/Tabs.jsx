@@ -17,7 +17,7 @@ export default function Tabs({ value, onChange, items, label, quiet = false }) {
   }
 
   return (
-    <div className={`seg ${quiet ? 'quiet' : ''}`} role="tablist" aria-label={label}>
+    <div className={`seg ${quiet ? 'quiet' : 'glass'}`} role="tablist" aria-label={label}>
       {items.map(({ key, label: text, Icon }, i) => {
         const on = value === key
         return (

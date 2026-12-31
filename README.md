@@ -17,14 +17,28 @@ Built for the **UNICEF StartUp Lab · AI for Nurturing Care Hackathon 2026**. It
 
 ---
 
+## See it work: the demo phones
+
+<p align="center"><img src="docs/demo-phones.jpg" width="100%"
+  alt="The Demo page. Four feature phones stand side by side: the mother's, the health worker's, a driver's and a family member's. The mother's screen shows a danger-sign question in Dagbani with the meaning of keys 1, 2 and 9. Under her phone the same line is given in English. A bar across the top shows seven steps from the call to the outcome, with the next thing to do."></p>
+
+Open **Demo** and the whole service runs on four handsets you operate from the page: the mother's, the health worker's, a driver's and a family member's.
+
+- **Start her check-in call** and her phone rings. Answer it, and Mabia speaks to her in her language, in the voice of our own language service. What she hears is shown in English under the phone.
+- **Answer yes to a danger sign** and the worker's phone gets the alert. Nothing reaches the family or a driver until the worker confirms.
+- **Confirm**, and the family is texted and the nearest driver's phone rings. Press 2 to decline as that driver and the next one is rung; press 1 to accept and the facility is told she is coming.
+- The worker's handset also has the **USSD menu**, and the mother's can **flash the hotline**: a missed call that costs her nothing, which Mabia rings straight back.
+
+None of this is a recording of the product. Each key press goes through the same call flow a real handset reaches, to the same records; only the telephone network is pretended, so showing all of it costs nothing. **Start again** puts the demo data back.
+
 ## What a health worker sees
 
 Every screen below is the running product against its own seeded data. Nothing is a mockup.
 
 ### Delay 2, made answerable on a quiet afternoon
 
-<p align="center"><img src="docs/transport.png" width="100%"
-  alt="The Transport screen. A red banner reads: one community has women enrolled and no vehicle that can carry them — Nyankpala. Below it, a live run: Alhassan Yakubu, car, last reported just past the Kpale junction. Below that, a coverage chart with Nyankpala at 140 minutes marked No vehicle, Kpale at 95 minutes, Sagnarigu at 20 minutes."></p>
+<p align="center"><img src="docs/transport.jpg" width="100%"
+  alt="The Transport screen. A run in progress: Hawa Sulemana, with Iddrisu Mohammed on a motorking from Kpale, and a field for where the driver says they are. Below it, each community on a line of time from care: Kpale at 95 minutes on a poor road."></p>
 
 The map is drawn on **time from care**, not coordinates — because no driver in this system has coordinates, and none will. Riders in villages carry feature phones that report nothing, and dispatch has always worked on community. Each village sits at its *furthest* household; a mean would hide the compound an hour out. A broken line is a bad road.
 
@@ -32,12 +46,14 @@ The row that matters is the red one: **women enrolled here, and nothing register
 
 ### The cascade, while it is running
 
-<p align="center"><img src="docs/emergency.png" width="100%"
-  alt="Amina Fuseini's record. Her antenatal contacts are shown as marks on the real week axis with four overdue behind week 32. An open emergency shows the transport queue: Iddrisu Mohammed could not come; Alhassan Yakubu is on his way; last reported just past the Kpale junction."></p>
+<p align="center"><img src="docs/emergency.jpg" width="100%"
+  alt="Hawa Sulemana's record. An open emergency reads: a driver is on the way. The drivers are listed in the order they were rung: Alhassan Yakubu could not come; Iddrisu Mohammed is on the way. Beside it are her care circle and what is known about her."></p>
 
-Left: her eight WHO antenatal contacts, as a **ruler of the schedule rather than a progress bar** — laid on the true week axis, so the way it tightens toward term is visible, and what is behind her sits behind the line marking where she is.
+The queue as it actually ran. One declined, one is coming. Before anyone accepts, the drivers **not yet tried** stay on the list — because whether two more can be rung or nobody is left is what decides if she waits or goes to find a car herself. Lower on the same record her eight WHO antenatal contacts are drawn as a **ruler of the schedule rather than a progress bar**: laid on the true week axis, so the way it tightens toward term is visible.
 
-Right: the queue as it actually ran. One declined, one is coming. Before anyone accepts, the men **not yet tried** stay on the list — because whether two more can be rung or nobody is left is what decides if she waits or goes to find a car herself.
+### The look
+
+Glass panes over a picture of the Northern savannah at first light, in the device's own typeface, with a dark appearance for anyone who wants it. None of that is allowed to cost a health worker anything: **Sunlight** mode drops the picture and every translucent surface for black on white, and a phone that asks for less transparency, or reports very little memory, gets solid panes with nothing blurred.
 
 ---
 
@@ -54,9 +70,10 @@ That is the whole setup. No Docker, no Postgres, no telephony account — SQLite
 - **Web** → http://localhost:5173
 - **API** → http://127.0.0.1:8000 (interactive docs at `/docs`)
 - **Sign in** → `+233200000001` / PIN `1234` (development only; the sign-in screen shows these in dev mode and never in production)
+- **Demo phones** → http://localhost:5173/demo
 
 ```bash
-./scripts/test.sh    # 385 backend, 12 frontend
+./scripts/test.sh    # 495 backend, 15 frontend
 ```
 
 ## Make it call a real phone
@@ -102,8 +119,11 @@ Root directory `backend`, from `render.yaml`:
 | `JWT_SECRET` | generated | Sign-in tokens. |
 | `WEBHOOK_TOKEN` | *not yet set* | Shared secret for the voice and USSD webhooks. When set, a request without `?token=<value>` is refused, and the callback URLs in the Africa's Talking dashboard must end in `?token=<value>`. Unset, anyone can post to the webhooks; Setup shows this as a red check. |
 | `SEED_ON_START` | `1` | Seeds the demo caseload into an empty database. |
+| `PUBLIC_DEMO` | `1` | Says the sign-in is public. Telephony then stays on the simulator whatever else is set, and the settings and the wording and voice of the calls cannot be edited, so one visitor cannot change the demo for the next or make it cost money. Remove it for a deployment that serves a real programme. |
+| `DEMO_MODE` | `1` | Lets the Demo page put the seeded data back ("Start again"). Unset, it follows `SEED_ON_START`. A reset is refused unless the database also looks like a demo; the exact rule is in `backend/app/stage.py`. Set to `0` to switch it off outright. |
+| `AUDIO_MACHINE_DIR` | *unset* | Where machine-made voice clips are kept. Unset, they go to `backend/audio/_machine/`, which is not committed and is emptied by every deploy on the free plan (they are made again on demand). Point it at a persistent disk to keep them. |
 | `PYTHON_VERSION` | `3.11` | |
-| `DATABASE_URL` | Postgres | Set on the live deployment. Unset falls back to SQLite on the service's disk. See the note below. |
+| `DATABASE_URL` | *not set* | Unset, the service uses SQLite on its own disk, which the free plan wipes on every deploy and every restart. Point it at Postgres to keep data. See the note below. |
 | `CRON_TOKEN` | generated | Lets the scheduled workflows call `run-due` and `run-callbacks` without a user session. Nothing else accepts it. |
 | `TEKYEREMA_URL` | `https://princealhassannasamu-tekyerema-lang.hf.space` | Our own language service, a Hugging Face Space: translation and speech for Dagbani and Kusaal (and Twi, Ewe and Hausa). No key. Tried **before** Khaya. Unset, nothing changes. Only fixed catalogue sentences are ever sent to it — never anything about a patient. |
 | `GHANANLP_API_KEY` | *set in the dashboard* | Khaya translation and speech, now the fallback behind Tɛkyerɛma, and the only route for Frafra. Absent, the Voice screen reports Khaya as unconfigured and the platform runs on whatever audio is already recorded. |
@@ -116,7 +136,7 @@ The credential rows are declared in `render.yaml` with `sync: false`, so Render 
 
 **Set them on the host, not on the Setup screen.** Every setting falls back to an environment variable of the same name in upper case, and that fallback is not cosmetic: settings typed into Setup are written to the database, and a deployment on the free plan without Postgres has that disk wiped on every deploy. A key typed in worked until the next push and then stopped, with nothing on screen changing when it did. Setup now labels each field with which source is in force and whether it survives a deploy.
 
-**On storage:** the live deployment runs Postgres, so data survives deploys. Unset, `DATABASE_URL` falls back to SQLite on the service's own disk — fine for a demo, wrong for a pilot. `psycopg2-binary` is already installed and `config.py` handles the legacy `postgres://` scheme Render still hands out.
+**On storage:** the live deployment is a demo and runs on SQLite on the service's own disk. The free plan wipes that disk on every deploy and every time the service wakes from sleep, so the seeded caseload comes back each time and nothing a visitor enters lasts. That is right for a demo and wrong for a pilot: set `DATABASE_URL` to a Postgres database before real women are enrolled. `psycopg2-binary` is already installed and `config.py` handles the legacy `postgres://` scheme Render still hands out.
 
 **On the scheduler:** it is not a Render cron. Render has no free plan for cron services, and a blueprint declaring one fails validation — which rejects the *whole file*, silently, so the service stops taking new deploys and keeps serving the last good build. It lives in `.github/workflows/` instead: `outreach.yml` places the day's due calls each morning, `callbacks.yml` drains the hotline queue every ten minutes so a missed call at two in the morning is not answered next morning. Both need `CRON_TOKEN` as a repository secret.
 
@@ -146,11 +166,11 @@ Translation and speech go through **Tɛkyerɛma**, our own Hugging Face Space (`
 | Gonja | — | — | — (human voice only) |
 | Twi, Ewe, Hausa | translate + speak | Twi, Ewe | — |
 
-The Space is opt-in (`TEKYEREMA_URL`), so a laptop or a test run never reaches out by accident. **Twi, Ewe and Hausa are now product languages** on the backend: they have catalogue rows, can be translated and spoken through the Space, and a caller with no audio yet hears spoken English as before. Hausa has no route at all without the Space, and says so rather than marking every line failed. The language pickers in the web app (enrolment, Setup, Voice) still need the three added. Speech *recognition* is available in the Space and is deliberately not wired — it would send a caller's voice to a third-party host, which is a consent decision before it is a plumbing one.
+The Space is opt-in (`TEKYEREMA_URL`), so a laptop or a test run never reaches out by accident. **Twi, Ewe and Hausa are now product languages** on the backend: they have catalogue rows, can be translated and spoken through the Space, and a caller with no audio yet hears spoken English as before. Hausa has no route at all without the Space, and says so rather than marking every line failed. The language pickers in the web app (enrolment, Settings, Language) now offer all of them. Speech *recognition* is available in the Space and is deliberately **not wired into calls** — it would send a caller's voice to another host, which is a consent decision before it is a plumbing one. It is wired in one place only: the "Try it" bench on the Language screen, where a signed-in worker can record a few seconds of their own voice to see what the service hears. That clip is sent to the Space and is not stored by Mabia.
 
 A service being ours does not make its output right. A probe left an English word in a Twi sentence. Everything it returns goes through the same validation as Khaya's, and a speaker still has to read it before it is trusted with a patient.
 
-**That last sentence is enforced, not hoped for.** A clip that Tɛkyerɛma, Khaya or MMS generated is *held back* on calls until a person has marked its wording reviewed on the Voice screen; until then the caller hears plain English, which is the same fallback she gets for any line with no recording. Human recordings and the clips shipped in the repository are never held. The Voice status reports `held_back`, and `core_playable_coverage` — the share of the spine of every call that a caller actually hears in her language — which is the number to quote, not `core_coverage`. Approving a translation as it stands keeps its clip; changing the wording retires it. Two limits: review covers the *wording*, and a reviewer who approves text has not listened to how a voice model says it; and `ALLOW_UNREVIEWED_AUDIO=1` turns the gate off for a laptop demo, so it must never be set on a deployment that takes real calls. The rule is borrowed from the sister project F2M, where an unreviewed catalog resolves to English on every farmer-facing surface.
+**That last sentence is enforced, not hoped for.** A clip that Tɛkyerɛma, Khaya or MMS generated is *held back* on calls until a person has marked its wording reviewed on the Voice screen; until then the caller hears plain English, which is the same fallback she gets for any line with no recording. Human recordings and the clips shipped in the repository are never held. Machine-made clips are kept apart from them, in `backend/audio/_machine/`, which is never committed: a clip found there is always treated as awaiting review, so one made during a demo can never be mistaken for a recording after a restart. The Demo page is the one place a held-back clip is heard, and it says so under the phone. The Voice status reports `held_back`, and `core_playable_coverage` — the share of the spine of every call that a caller actually hears in her language — which is the number to quote, not `core_coverage`. Approving a translation as it stands keeps its clip; changing the wording retires it. Two limits: review covers the *wording*, and a reviewer who approves text has not listened to how a voice model says it; and `ALLOW_UNREVIEWED_AUDIO=1` turns the gate off for a laptop demo, so it must never be set on a deployment that takes real calls. The rule is borrowed from the sister project F2M, where an unreviewed catalog resolves to English on every farmer-facing surface.
 
 ---
 
@@ -236,10 +256,14 @@ backend/
     telephony/ivr.py   the call state machine
     telephony/africastalking.py  |  telephony/simulator.py
     services.py        emergencies, dispatch, nurse cascade, no dead ends
+    stage.py           what the Demo page shows: four handsets and one story
     api/               routes, incl. the voice and USSD webhooks
-  tests/               385 tests
+  tests/               495 tests
   audio/<language>/    recorded prompts, served publicly
-frontend/src/pages/    Setup, Worklist, Patient, Enrol, Calls, Nutrition, …
+  audio/_machine/      machine-made clips awaiting review; never committed
+frontend/src/pages/    Dashboard, Patients, Patient, Visits, Transport, Reports, Settings, Demo
+frontend/src/styles/   tokens, glass, shell, components, then one file per group of screens
+frontend/src/glass/    the wallpaper and the glass, and which appearance is showing
 scripts/               dev.sh, test.sh
 ```
 
@@ -267,6 +291,22 @@ version live:
 - A **RED stays RED** until a human records the outcome
 - **Distance escalates a symptom but not a missed tablet** — a poor road must
   not dispatch a vehicle at night because someone skipped iron
+- A **call in which she reports nothing raises no emergency**, however high her
+  standing risk already is. A routine check-in to a woman with a low arm
+  measurement and a long road used to open one every time
+- A **machine-made clip is never played to a real call unreviewed**, even after
+  the database is lost, and never ships in the repository
+- The **Demo page shows what the real flow did**: the same records, in order,
+  with the family and the driver told only after a worker confirms
+- On the **public demo nothing a visitor does outlasts them**: telephony stays
+  on the simulator, the settings and the wording of the calls cannot be
+  edited, and nobody can lock the published sign-in
+- **Reset refuses a database that is not a demo**: one worker beyond the seeded
+  four, or one call or text that ever left through a real provider, and it
+  will not run
+- A **slow answer from the language service cannot stall the app**: at most
+  four requests to it run at once, each with a real time limit, and waiting
+  for a clip never holds a database connection
 - **Advice rotates through her gaps** rather than repeating one sentence for a year
 - **MDD-W is ten groups, the child indicator is eight**, and they never mix
 - The **catalogue covers every line the platform says**, so a new danger sign
@@ -289,21 +329,24 @@ written to be checkable.
 | Inbound hotline, flash-to-callback, nurse cascade, no dead ends | **Working** |
 | Emergency validation, driver cascade, outcome logging | **Working** |
 | CHO worklist, enrolment, visit recording, facility board | **Working** |
+| Demo phones: the whole flow on four on-screen handsets, no telephony account | **Working** |
+| The text the closing line promises her (her next visit) | **Working** |
 | Outreach scheduler (run-due endpoint + daily cron) | **Working** |
 | Khaya translation: Dagbani, 72/88 lines | **Working**, shipped in the repo. 11 stale after the English was rewritten — kept and flagged, not deleted |
 | Khaya translation: Kusaal 18/88, Frafra 0/88 | **Blocked** — free-tier quota, replenishes mid-August |
 | Khaya translation: Gonja | **Not possible** — no model exists; Gonja is Guang, not Mabia |
-| Local-language *audio* | **Partly.** Kusaal 17/45 core lines via Meta MMS running locally; Dagbani 2/45. Khaya's TTS is down upstream and has no Dagbani model regardless. Anything unrecorded plays English |
-| Speech recognition | **Not started.** The keypad path is complete and stands alone |
+| Local-language *audio* | **Partly.** Tɛkyerɛma now speaks Dagbani, Kusaal, Twi, Ewe and Hausa, on demand and for free, and the Demo page plays it. On a **real** call those clips stay held back until a worker has listened and approved each one on the Language screen; approved so far: Kusaal 17/45 core lines, Dagbani 2/45. Anything not yet approved plays English |
+| Speech recognition | **Bench only.** A worker can try it on their own voice on the Language screen. It is not used in calls: the keypad path is complete and stands alone |
 | USSD worklist retrieval | Built; needs a live shared code to dial |
 | Predictive models, DHIMS2 integration | Roadmap, and deliberately so — see below |
 
-**On the audio, plainly:** the platform has real Dagbani *wording* and almost no
-Dagbani *voice* — two recordings against the forty-five lines every outreach call
-plays. Khaya translates correctly and its speech service returns an unavailable
-page; Meta's MMS runs locally and has a model for Kusaal and for none of the
-other three. So today most of a call is English, and the Voice screen says so
-rather than showing a green tick.
+**On the audio, plainly:** the platform has real Dagbani *wording*, and since
+Tɛkyerɛma it has a Dagbani *voice* too — but a machine's voice, which nobody
+who speaks the language has yet listened to line by line. Two approved clips
+stand against the forty-five lines every outreach call plays. So on a real call
+today most of it is still English, the Demo page plays the machine voice and
+labels it as unapproved, and the Language screen is where a speaker turns one
+into the other: play, then approve or re-record.
 
 The fallback is deliberate, and getting it wrong taught us something worth
 writing down. `<Say>` is the provider's **English** text-to-speech voice; there

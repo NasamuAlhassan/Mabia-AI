@@ -22,6 +22,16 @@ services:
         generateValue: true
       - key: SEED_ON_START
         value: "1"
+      # This is the public demo: its sign-in is printed in the README, so
+      # anyone can use it. PUBLIC_DEMO keeps one visitor from changing it for
+      # the next: telephony stays on the simulator whatever else is set, and
+      # the settings and the wording and voice of the calls cannot be edited.
+      # DEMO_MODE lets the Demo page put the seeded data back. Remove both for
+      # a deployment that serves a real programme.
+      - key: PUBLIC_DEMO
+        value: "1"
+      - key: DEMO_MODE
+        value: "1"
       # The web app's origin. Vercel preview URLs are allowed by pattern too.
       - key: CORS_ORIGINS
         value: https://mabia-ai.vercel.app

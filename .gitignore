@@ -18,6 +18,11 @@ coverage/
 backend/audio/english/*.wav
 backend/audio/english/*.mp3
 
+# Clips made by a machine voice, on demand or in a batch. They wait for a
+# worker to listen and approve them, and that approval lives in the database,
+# so the files themselves are never content to commit.
+backend/audio/_machine/
+
 # Design references supplied by the team. Not ours to redistribute, and not
 # part of the build.
 PHOTO-*.jpg

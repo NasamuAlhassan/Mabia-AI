@@ -78,6 +78,15 @@ That is the whole setup. No Docker, no Postgres, no telephony account — SQLite
 ./scripts/test.sh    # 941 backend, 15 frontend
 ```
 
+Two more checks look at the running app the way a visitor does, in a headless Edge or Chrome. Run them before a pitch or a practice, with `./scripts/dev.sh` running and `PUBLIC_DEMO=1` set for the backend:
+
+```bash
+backend/.venv/Scripts/python.exe scripts/check_demo.py play      # presses "Play it for me" and watches all seven steps
+backend/.venv/Scripts/python.exe scripts/check_demo.py screens   # every screen in light, dark and sunlight, at desktop and phone width
+```
+
+On Linux and macOS the Python is `backend/.venv/bin/python`. Both report console errors and failed requests, and `screens` also reports anything that spills off the side of the screen.
+
 ## Make it call a real phone
 
 Everything operational is entered on the **Setup** screen in the browser, not in a config file — a CHPS deployment gets handed to people who will never open a terminal.
@@ -270,7 +279,7 @@ backend/
 frontend/src/pages/    Dashboard, Patients, Patient, Visits, Transport, Reports, Settings, Demo
 frontend/src/styles/   tokens, glass, shell, components, then one file per group of screens
 frontend/src/glass/    the wallpaper and the glass, and which appearance is showing
-scripts/               dev.sh, test.sh
+scripts/               dev.sh, test.sh, check_demo.py
 ```
 
 ---

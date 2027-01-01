@@ -69,6 +69,26 @@ function Caseload({ state }) {
   )
 }
 
+// The food groups of the two diet scores, in words a worker would say. The
+// codes are the backend's (data/foods.py); a code not listed here is shown
+// with its underscores taken out, never as a raw code.
+const FOOD_GROUP = {
+  grains: 'grains and tubers',
+  pulses: 'beans and peas',
+  nuts_seeds: 'nuts and seeds',
+  pulses_nuts_seeds: 'beans, nuts and seeds',
+  dairy: 'milk',
+  flesh: 'meat and fish',
+  eggs: 'eggs',
+  dark_leafy: 'dark green leaves',
+  vita_fruit_veg: 'vitamin A fruits and vegetables',
+  other_veg: 'other vegetables',
+  other_fruit: 'other fruits',
+  other_fruit_veg: 'other fruits and vegetables',
+  breastmilk: 'breast milk',
+}
+const foodGroup = (code) => FOOD_GROUP[code] || String(code).replace(/_/g, ' ')
+
 function Trajectory({ row }) {
   const child = row.child_series || []
   const mother = row.mother_series || []
@@ -104,7 +124,7 @@ function Trajectory({ row }) {
       )}
       {missing.length > 0 && (
         <div className="why muted tiny">
-          Not eaten: {missing.slice(0, 4).join(', ')}
+          Not eaten: {missing.slice(0, 4).map(foodGroup).join(', ')}
           {missing.length > 4 && ` and ${missing.length - 4} more`}
         </div>
       )}

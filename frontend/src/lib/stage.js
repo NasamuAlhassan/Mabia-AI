@@ -4,7 +4,7 @@
 // same call flow a real handset would reach. Only the network is pretended,
 // and these are the routes that pretend it.
 
-import { blob, get, post } from '../api'
+import { blob, get, post, upload } from '../api'
 
 const query = (patientId) => (patientId ? `?patient_id=${encodeURIComponent(patientId)}` : '')
 
@@ -30,6 +30,24 @@ export const stage = {
   }),
   /** The worker's own USSD menu. `text` is everything typed so far, joined by *. */
   ussd: (sessionId, text) => post('/api/simulator/ussd', { session_id: sessionId, text }),
+  /**
+   * Her answer, spoken instead of pressed. The service recognises it, decides
+   * whether it was a yes or a no, and the call carries on as if she had pressed
+   * that key. Comes back with the next turn and what was heard.
+   */
+  say: (sessionId, wav) => upload('/api/simulator/say', wav, 'answer.wav', { session_id: sessionId }),
+  /**
+   * The same, for a room with no usable microphone: the server speaks the word
+   * in her language and puts that clip through the very same recogniser.
+   */
+  saySample: (sessionId, word) => upload('/api/simulator/say', null, '', { session_id: sessionId, sample: word }),
+  /** A message in her own words: written down, translated, and read for danger signs. */
+  voiceReport: (patientId, wav) => upload('/api/simulator/voice-report', wav, 'message.wav', { patient_id: patientId }),
+  voiceReportSample: (patientId, key) => upload('/api/simulator/voice-report', null, '', { patient_id: patientId, sample: key }),
+  /** The sample messages on offer: [{ key, english }]. */
+  // Given her language, the list is empty where no voice can read a sample in it.
+  voiceSamples: (language) => get('/api/simulator/voice-samples'
+    + (language ? `?language=${encodeURIComponent(language)}` : '')),
   /** Put the demo data back to its starting state. */
   reset: () => post('/api/simulator/reset', {}),
 }

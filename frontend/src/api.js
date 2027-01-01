@@ -36,6 +36,23 @@ export function onSignedOut(fn) {
   return () => signedOut.delete(fn)
 }
 
+// Which database the server is holding. The hosted demo starts from an empty
+// disk every time it wakes up, and a visitor can put the demo back to the
+// start, so "the server" is not always the same set of records it was. The
+// server gives its database an id; when that id changes, everything this
+// browser saved from the old one describes people and emergencies that are no
+// longer there, and is dropped. Unsent work is kept: it is the only copy.
+const EPOCH_KEY = 'mabia.epoch'
+export function noteEpoch(epoch) {
+  if (!epoch) return false
+  const was = localStorage.getItem(EPOCH_KEY)
+  localStorage.setItem(EPOCH_KEY, epoch)
+  if (!was || was === epoch) return false
+  cache.clear().catch(() => {})
+  localStorage.removeItem('mabia.lastSync')
+  return true
+}
+
 export const user = {
   get: () => { try { return JSON.parse(localStorage.getItem(USER_KEY)) } catch { return null } },
   set: (u) => localStorage.setItem(USER_KEY, JSON.stringify(u)),
@@ -110,7 +127,9 @@ export const patch = (p, body) => api(p, { method: 'PATCH', body })
 
 export async function upload(path, blob, filename, fields = {}) {
   const form = new FormData()
-  form.append('file', blob, filename)
+  // No file is a form of fields only: some routes take either a recording or
+  // the name of a sample to use in its place.
+  if (blob) form.append('file', blob, filename)
   for (const [key, value] of Object.entries(fields)) form.append(key, value)
 
   let res
@@ -148,6 +167,14 @@ export async function login(phone, pin) {
   const out = await api('/api/auth/login', {
     method: 'POST', body: { phone, pin }, auth: false,
   })
+  noteEpoch(out.epoch)
   token.set(out.token); user.set(out.user)
   return out.user
+}
+
+// Ask the server which database it is holding. True when it is not the one
+// this browser last saw.
+export async function lookForReset() {
+  const health = await api('/api/health', { auth: false })
+  return noteEpoch(health?.epoch)
 }

@@ -333,6 +333,8 @@ details > summary:hover { color: var(--green-ink); }
 .funnel-track { height: 10px; border-radius: var(--pill); background: var(--fill-2); overflow: hidden; }
 .funnel-bar { height: 100%; border-radius: var(--pill); background: var(--green); transition: width .6s var(--ease-out); }
 .funnel-lost { font: 600 13px/18px var(--font); color: var(--medium); }
+.funnel-closed { margin: 16px 0 0; padding-top: 12px; border-top: 1px solid var(--line-soft); font-size: 14px; line-height: 20px; color: var(--ink-2); max-width: 62ch; }
+.funnel-closed strong { color: var(--ink); }
 .meter { display: grid; gap: 6px; }
 .meter-top { display: flex; justify-content: space-between; font-size: 13px; line-height: 18px; }
 .meter .funnel-track { height: 8px; }

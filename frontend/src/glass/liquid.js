@@ -24,6 +24,7 @@ const GLASS = '.glass'
 const PANE = '.pane'
 const MAX_PANES = 10
 const MAX_PANE_AREA = 300000
+const MAP_GRID = 16
 
 const root = document.documentElement
 let started = false
@@ -131,7 +132,7 @@ function displacementMap(w, h, r, bezel) {
   ctx.putImageData(img, 0, 0)
   mctx.putImageData(mimg, 0, 0)
   const out = { map: c.toDataURL('image/png'), mask: mc.toDataURL('image/png') }
-  if (mapCache.size > 40) mapCache.clear()
+  if (mapCache.size > 90) mapCache.clear()
   mapCache.set(key, out)
   return out
 }
@@ -171,7 +172,15 @@ function build(el) {
   // rim shows the faint colour fringing of thick glass. The rim is left nearly
   // sharp so the bending reads; the middle keeps the frost.
   const rimBlur = Math.min(frost, 0.9)
-  const { map, mask } = displacementMap(w, h, Math.round(r), Math.round(bezel))
+  // The map is drawn on a coarse grid of sizes and stretched to fit. A pane
+  // whose text changes grows a pixel or two at a time, and drawing a new map
+  // for every one of those sizes (a loop over every pixel, then two PNGs) is
+  // what made a page of changing captions stutter on a small laptop. Stretched
+  // by at most a few pixels the rim is indistinguishable, and nearly every
+  // resize now finds its map already made.
+  const mw = Math.ceil(w / MAP_GRID) * MAP_GRID
+  const mh = Math.ceil(h / MAP_GRID) * MAP_GRID
+  const { map, mask } = displacementMap(mw, mh, Math.round(r), Math.round(bezel))
   const disp = (s, res) =>
     `<feDisplacementMap in="sharp" in2="map" scale="${s.toFixed(1)}" xChannelSelector="R" yChannelSelector="G" result="${res}"/>`
   const only = (inp, row, res) =>

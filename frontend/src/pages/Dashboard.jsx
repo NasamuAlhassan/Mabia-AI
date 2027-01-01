@@ -4,6 +4,7 @@ import { ConfirmEmergency } from '../lib/CriticalAction'
 import { display as phone } from '../phone'
 import { user as storedUser } from '../api'
 import * as I from '../components/Icons'
+import VoiceNote from '../components/VoiceNote'
 import { reasonLabel, emergencyState, todayISO, LoadFailed, Stale } from '../lib/care'
 
 // The day, in the order it should be worked: an open emergency first, then
@@ -311,6 +312,7 @@ function EmergencyCard({ em, onDone }) {
         {(em.reasons || []).map(reasonLabel).join(' · ') || 'Danger signs reported'}
       </div>
       {where && <div className="far">{where}</div>}
+      {em.voice && <VoiceNote voice={em.voice} />}
 
       <div className="state">
         <span className={`pill ${urgent ? 'high' : ''}`}>{emergencyState(em.status)}</span>

@@ -22,6 +22,12 @@ export function useData(path, { interval = 0, enabled = true } = {}) {
   const [fromCache, setFromCache] = useState(false)
   const alive = useRef(true)
   const seq = useRef(0)
+  // Set once the server has answered for this path. The saved copy is read
+  // from the device at the same moment the request goes out, and on a fast
+  // connection the server can answer first: without this the older saved copy
+  // arrived second and was painted over the fresh one, and stayed there.
+  const answered = useRef(false)
+  const current = useRef(path)
 
   // `strict` makes a failed request throw as well as show: the shell uses it
   // to find out whether the server is really there before saying so.
@@ -32,6 +38,7 @@ export function useData(path, { interval = 0, enabled = true } = {}) {
     try {
       const fresh = await get(path)
       if (!alive.current || mine !== seq.current) return   // a newer request won
+      answered.current = true
       setData(fresh); setError(null); setFromCache(false)
       setFetchedAt(Date.now())
       cache.set(path, { data: fresh, at: Date.now() }).catch(() => {})
@@ -69,9 +76,17 @@ export function useData(path, { interval = 0, enabled = true } = {}) {
 
   useEffect(() => {
     alive.current = true
+    answered.current = false
+    // One record must never be shown under another's address: when the path
+    // changes (one woman's record to the next) what was on screen is dropped,
+    // and a saved copy that arrives late for the old path is ignored.
+    if (current.current !== path) {
+      current.current = path
+      setData(null); setError(null); setFromCache(false); setLoading(true)
+    }
     // Paint from cache before the network is even attempted.
     cache.get(path).then(cached => {
-      if (cached && alive.current && !data) {
+      if (cached && alive.current && !answered.current && current.current === path) {
         setData(cached.data); setFetchedAt(cached.at); setFromCache(true)
         setLoading(false)
       }

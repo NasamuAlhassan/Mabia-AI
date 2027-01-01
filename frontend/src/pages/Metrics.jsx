@@ -18,7 +18,14 @@ export default function Metrics() {
   if (loading && !data) return <Skeleton rows={3} />
   if (!data) return <Failed error={error} onRetry={reload} />
 
-  const funnel = data.funnel || []
+  // The last figure the server sends is not a step on the way to care: a case
+  // that never arrived still has its outcome written down, so drawn as a bar
+  // it is longer than the one above it and the funnel appears to widen. It is
+  // said in words under the bars instead.
+  const steps = data.funnel || []
+  const funnel = steps.filter(f => f.stage !== 'Outcome recorded')
+  const recorded = steps.find(f => f.stage === 'Outcome recorded')
+  const confirmed = steps.find(f => f.stage === 'Confirmed by a health worker')?.count ?? 0
   const counts = data.counts || {}
   const top = Math.max(1, ...funnel.map(f => f.count))
   const reached = data.reached_care ?? 0
@@ -67,6 +74,14 @@ export default function Metrics() {
             </div>
           ))}
         </div>
+        {recorded && confirmed > 0 && (
+          <p className="funnel-closed">
+            <strong>{recorded.count} of {confirmed}</strong> confirmed{' '}
+            {confirmed === 1 ? 'emergency has' : 'emergencies have'} an outcome written down by a
+            health worker. A case stays open until someone records how it ended, whether or
+            not she reached care.
+          </p>
+        )}
       </div>
 
       <div className="card">

@@ -53,6 +53,20 @@
 .emcard .spacer { flex: 1; }
 .emcard .what { font-size: 15px; line-height: 20px; color: var(--ink-2); }
 .emcard .far { font-size: 13px; line-height: 18px; color: var(--muted); margin: 2px 0 0; }
+/* What she said in a voice message: the recording, then the machine's reading of it. */
+.voicenote { margin: 10px 0 2px; padding: 10px 12px; border-radius: 14px; background: var(--fill); }
+.voicenote-head { display: flex; align-items: center; gap: 6px; font: 600 12px/16px var(--font); color: var(--muted); }
+.voicenote-head span { flex: 1 1 auto; }
+.voicenote-head button { min-height: 30px; padding: 4px 10px; font-size: 13px; line-height: 16px; border-radius: var(--pill); }
+.voicenote-said { margin: 6px 0 0; font: 600 15px/21px var(--font); color: var(--ink); overflow-wrap: anywhere; }
+.voicenote-english { margin: 3px 0 0; font-size: 14px; line-height: 20px; color: var(--ink-2); }
+.voicenote-foot { margin: 6px 0 0; font-size: 12px; line-height: 16px; color: var(--muted); }
+.voicenote-signs { margin: 8px 0 0; padding: 0; list-style: none; font-size: 13px; line-height: 18px; color: var(--ink-2); }
+.voicenote-signs li + li { margin-top: 2px; }
+.voicenote-signs strong { font-weight: 600; color: var(--ink); }
+.voicemsg + .voicemsg { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line-soft); }
+.voicemsg-when { font: 400 13px/18px var(--font); color: var(--muted); }
+.voicemsg .voicenote { margin-top: 6px; }
 .emcard .state { margin: 10px 0; }
 .emcard .notice { margin: 0 0 10px; font-size: 13px; line-height: 18px; }
 /* Side by side only where the confirm button keeps its words on one line;
@@ -251,6 +265,9 @@
 .spine__mark.missed { border-color: var(--high); background: var(--high-bg); }
 .spine__mark.missed .spine__week { color: var(--high); font-weight: 700; }
 .spine__mark.no_consent { border-style: dashed; }
+/* Fell due before she joined: on the ruler, but nobody's to have made. */
+.spine__mark.before_enrolment { width: 9px; height: 9px; margin: -5px 0 0 -4.5px; border-style: dotted; opacity: .55; }
+.spine__mark.before_enrolment .spine__week { color: var(--muted); }
 /* Where she is now. Under the marks, so it never hides one. */
 .spine__now { position: absolute; top: -11px; bottom: -11px; left: var(--at, 0); width: 2px; margin-left: -1px; background: var(--ink-2); z-index: 0; }
 .spine__now span { position: absolute; bottom: 100%; left: 50%; transform: translateX(-50%); margin-bottom: 3px; font: 700 11px/13px var(--font); color: var(--ink-2); white-space: nowrap; }

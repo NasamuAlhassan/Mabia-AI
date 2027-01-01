@@ -4,9 +4,11 @@ import {
   useNavigate,
 } from 'react-router-dom'
 
-import { onSignedOut, post, token, user as storedUser } from './api'
+import { lookForReset, onSignedOut, post, token, user as storedUser } from './api'
 import { flush, outbox } from './db'
 import { ago, useData } from './lib/data'
+import ErrorBoundary from './components/ErrorBoundary'
+import { roleName } from './lib/roles.js'
 import { getSun, onAppearanceChange, setSun as saveSun } from './glass/appearance.js'
 import * as I from './components/Icons'
 import { AttentionMenu, UserMenu } from './components/HeaderMenus'
@@ -52,14 +54,6 @@ const TITLES = [
   ['/reports', 'Reports'], ['/settings', 'Settings'], ['/demo', 'Demo phones'],
 ]
 
-const ROLES = {
-  cho: 'CHPS worker',
-  nutrition_officer: 'Nutrition officer',
-  nutritionist: 'Nutrition officer',
-  nurse: 'On-call nurse',
-  admin: 'Supervisor',
-}
-
 function Shell({ children }) {
   const location = useLocation()
   const navigate = useNavigate()
@@ -71,6 +65,27 @@ function Shell({ children }) {
   const [sun, setSunState] = useState(getSun())
   const [syncing, setSyncing] = useState(false)
   const [scrolled, setScrolled] = useState(false)
+  const [wasReset, setWasReset] = useState(false)
+
+  // The demo's database can be replaced under an open page: the free host
+  // starts from nothing when it wakes, and any visitor can put it back to the
+  // start. What is on screen then describes records that are gone, so say so
+  // and offer a clean start rather than let the two quietly disagree.
+  useEffect(() => {
+    let alive = true
+    const look = () => {
+      if (document.hidden) return
+      lookForReset().then(changed => { if (alive && changed) setWasReset(true) }).catch(() => {})
+    }
+    look()
+    const timer = setInterval(look, 60000)
+    document.addEventListener('visibilitychange', look)
+    return () => {
+      alive = false
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', look)
+    }
+  }, [])
 
   // An open emergency is visible from every screen. It used to live only on the
   // dashboard, so a worker reading a patient record or filling in an enrolment
@@ -161,7 +176,7 @@ function Shell({ children }) {
   const me = storedUser.get()
   const initials = (me?.name || '')
     .split(' ').filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase()
-  const role = ROLES[me?.role] || 'CHPS worker'
+  const role = roleName(me?.role)
 
   return (
     <div className="shell">
@@ -224,6 +239,16 @@ function Shell({ children }) {
           </Link>
         )}
 
+        {wasReset && (
+          <div className="notice warn refused" role="status">
+            <strong>The demo data was put back to the start.</strong>{' '}
+            What this page is showing may be from before that.{' '}
+            <button className="quiet small" onClick={() => window.location.reload()}>
+              Reload to see it as it is now
+            </button>
+          </div>
+        )}
+
         {/* The server refused these and this device is the only copy. Loud,
             permanent until dealt with, and never folded into "waiting to
             send": waiting is exactly what will not fix them. */}
@@ -264,7 +289,9 @@ function Shell({ children }) {
           )}
         </div>
 
-        <main className="page on-wall enter" id="main" tabIndex={-1} key={location.pathname}>{children}</main>
+        <main className="page on-wall enter" id="main" tabIndex={-1} key={location.pathname}>
+          <ErrorBoundary at={location.pathname}>{children}</ErrorBoundary>
+        </main>
       </div>
 
       <Toaster />

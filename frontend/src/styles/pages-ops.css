@@ -186,6 +186,20 @@
 .auth-box .brand-m { display: none; }
 .auth-box .brand { text-shadow: none; }
 .auth-dev { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line-soft); }
+/* The public demo's way in: one tap per worker, no PIN to find. */
+.auth-demo-note { margin: 10px 2px 0; text-align: center; }
+.auth-or { display: flex; align-items: center; gap: 12px; margin: 16px 0 10px; color: var(--muted); font: 500 13px/18px var(--font); }
+.auth-or::before, .auth-or::after { content: ""; flex: 1; height: 1px; background: var(--line-soft); }
+.auth-who { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.auth-who button { width: 100%; display: flex; align-items: center; gap: 12px; text-align: left; padding: 8px 14px 8px 10px; min-height: 58px; border-radius: 18px; background: var(--fill); color: var(--ink); }
+.auth-who button:hover:not(:disabled) { background: var(--fill-2); }
+.auth-who button > svg, .auth-who button > .spin { flex: 0 0 auto; color: var(--muted); }
+.auth-who .avatar { width: 40px; height: 40px; flex: 0 0 40px; font-size: 14px; }
+.auth-who-text { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.auth-who-text strong { font: 600 15px/20px var(--font); letter-spacing: -.01em; }
+.auth-who-sees { color: var(--ink-2); }
+.auth-own { display: block; margin: 16px auto 0; }
+.auth-own-form { margin-top: 14px; padding-top: 16px; border-top: 1px solid var(--line-soft); }
 .auth-box h2 { font: 700 28px/34px var(--font-display); letter-spacing: -.018em; margin: 0 0 6px; }
 .pin-wrap { position: relative; }
 .pin-wrap input { padding-right: 72px; }

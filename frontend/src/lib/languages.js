@@ -22,3 +22,19 @@ export const LANGUAGES = [
 // The Voice workbench manages recorded prompts. English is the source text and
 // is never translated, recorded or synthesised there.
 export const VOICE_LANGUAGES = LANGUAGES.filter(l => l.key !== 'english')
+
+// What her calls will sound like, said where the language is chosen. The form
+// used to promise "her calls will be in this language" for all eight, which
+// is not yet true of two of them, and a worker who is told it is will not go
+// and check.
+const OURS = 'Her calls are spoken in this language by our own language service.'
+export const CALLS_SOUND = {
+  dagbani: OURS,
+  kusaal: OURS,
+  twi: OURS,
+  ewe: OURS,
+  hausa: OURS,
+  frafra: 'Frafra is spoken from recorded clips, or by the Khaya service where it is switched on. Where there is neither, her calls are read in English.',
+  gonja: 'There is no speech model for Gonja yet. Her calls use recorded clips where they exist, and English where they do not.',
+  english: 'Her calls are read in English.',
+}

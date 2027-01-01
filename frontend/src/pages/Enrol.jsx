@@ -5,7 +5,7 @@ import { outbox, uuid7 } from '../db'
 import CareCircle from '../components/CareCircle'
 import { BackLink } from '../App'
 import * as I from '../components/Icons'
-import { LANGUAGES } from '../lib/languages'
+import { CALLS_SOUND, LANGUAGES } from '../lib/languages'
 import { REGIONS } from '../lib/regions'
 
 // Enrolment happens in a compound, standing up, often with no signal.
@@ -208,7 +208,7 @@ export default function Enrol() {
                 {LANGUAGES.map(({ key, label }) =>
                   <option key={key} value={key}>{label}</option>)}
               </select>
-              <div className="help">Her calls will be in this language.</div>
+              <div className="help">{CALLS_SOUND[f.language] || 'Her calls will be in this language.'}</div>
             </div>
             <div className="field">
               <label htmlFor="e">Expected delivery date, if known</label>

@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { isOffline, post } from '../api'
+import { isOffline, lookForReset, post } from '../api'
 import Handset, { WaveBars } from '../components/Handset'
 import * as I from '../components/Icons'
 import { toast } from '../components/Toast'
 import { Failed, Skeleton } from '../lib/data'
 import {
-  endTone, isMuted, keyTone, messageTone, playClip, sayAloud, setMuted,
+  endTone, isMuted, keyTone, listen, messageTone, playClip, sayAloud, setMuted,
   startRinging, stopSound, unlockSound,
 } from '../lib/sound'
 import { clip, stage } from '../lib/stage'
+import { blobToWav } from '../lib/wav'
 import { serverTime } from '../lib/time.js'
 
 // The demo phones.
@@ -60,6 +61,35 @@ const sameNumber = (a, b) => {
   return Boolean(tail(a)) && tail(a) === tail(b)
 }
 const say = (error) => (isOffline(error) ? 'No connection to the server.' : error?.message || 'That did not work.')
+const NO_MIC = Object.assign(new Error('No microphone'), { name: 'NotFoundError' })
+const micSay = (error) => {
+  if (error?.name === 'NotAllowedError' || error?.name === 'SecurityError') {
+    return 'The microphone is blocked for this page. Allow it, or use a sample.'
+  }
+  if (error?.name === 'NotFoundError' || error?.name === 'NotReadableError') {
+    return 'No microphone was found. Use a sample, or the keypad.'
+  }
+  return say(error)
+}
+
+// What the recogniser made of her voice: her words as it wrote them down, what
+// they mean, and what was done with them. Shown as heard, mistakes and all,
+// because a worker has to be able to see when it got her wrong.
+function Heard({ heard, took }) {
+  // A yes or a no is decided from her own word. The translation of one short
+  // word is often wrong, so it is shown only when the word was not understood
+  // (where it may help) and for a message, where it is what the worker reads.
+  const english = heard.english && heard.english !== heard.text && !heard.understood
+    ? `In English: ${heard.english}` : ''
+  const seconds = heard.ms ? `${(heard.ms / 1000).toFixed(1)} s` : ''
+  return (
+    <div className="heard">
+      <div className="label"><I.Mic size={13} /> She said</div>
+      <p className="heard-text">{heard.text || 'Nothing that could be written down.'}</p>
+      <div className="voice">{[english, took, seconds].filter(Boolean).join(' · ')}</div>
+    </div>
+  )
+}
 
 function useClock() {
   const [now, setNow] = useState(() => hhmm())
@@ -74,7 +104,7 @@ function useClock() {
 
 function DemoPhone({
   slot, phone, active, onSelect, refresh, answered, onAnswered, register, clock,
-  onFlash, openedAt, patch, bridge, onBridge, children,
+  onFlash, openedAt, patch, bridge, onBridge, auto, patientId, samples, onPhase, recorded, children,
 }) {
   const meta = SLOTS[slot]
 
@@ -86,7 +116,10 @@ function DemoPhone({
   const [speaking, setSpeaking] = useState(-1)
   const [voice, setVoice] = useState(null)
   const [elapsed, setElapsed] = useState(0)
-  const [view, setView] = useState('home')          // home | inbox | ussd
+  const [view, setView] = useState('home')          // home | inbox | ussd | voice
+  const [ear, setEar] = useState(null)              // her spoken answer: { state } while busy, then { heard }
+  const [memo, setMemo] = useState(null)            // her voice message: { state, out }
+  const mic = useRef(null)
   const [seen, setSeen] = useState(null)
   const [msgAt, setMsgAt] = useState(0)
   const [ussd, setUssd] = useState(null)
@@ -98,8 +131,15 @@ function DemoPhone({
     if (phone.phone === shown.phone || phase === 'idle') setShown(phone)
   }, [phone, phase, shown.phone])
 
+  // The stage is told when this phone is on a call, so that a story playing
+  // itself can wait for one voice to finish before the next one starts.
   useEffect(() => {
-    setSeen(null); setView('home'); setMsgAt(0); setUssd(null)
+    onPhase(slot, phase !== 'idle')
+    return () => onPhase(slot, false)
+  }, [slot, phase, onPhase])
+
+  useEffect(() => {
+    setSeen(null); setView('home'); setMsgAt(0); setUssd(null); setMemo(null)
   }, [shown.phone])
 
   const call = shown.call
@@ -121,7 +161,8 @@ function DemoPhone({
     endTone()
     setSpeaking(-1)
     setPhase('ended')
-    setTimeout(() => { setPhase('idle'); setLive(null); setVoice(null) }, 1800)
+    if (mic.current) mic.current.cancel()
+    setTimeout(() => { setPhase('idle'); setLive(null); setVoice(null); setEar(null) }, 1800)
     refresh()
   }, [refresh])
 
@@ -165,7 +206,16 @@ function DemoPhone({
           setVoice('browser')
           how = await sayAloud(part.english || part.text)
         }
-        if (how === 'stopped') return
+        if (how === 'stopped') {
+          // Cut off: by her own key press (the turn is about to change and
+          // this run is cancelled), or by another phone starting to speak.
+          // There is one loudspeaker, so the newer voice wins. This phone has
+          // stopped talking either way, and a call on its last line is over.
+          if (cancelled) return
+          setSpeaking(-1)
+          if (turn.ended) finish(live.sessionId)
+          return
+        }
         // With the sound off the lines would flash past: hold each one long
         // enough to be read.
         if (isMuted()) await pause(Math.min(6000, 1200 + (part.english || part.text || '').length * 45))
@@ -256,6 +306,7 @@ function DemoPhone({
     if (phase !== 'incall' || !live || pressing.current) return
     keyTone(digit)
     stopSound()
+    setEar(null)
     pressing.current = true
     try {
       const out = await stage.press(live.sessionId, digit)
@@ -266,6 +317,113 @@ function DemoPhone({
       pressing.current = false
       refresh()
     }
+  }
+
+  // Her answer, spoken. Recorded on this page (or, where there is no
+  // microphone, a sample of the word in her language made by the server),
+  // recognised by the language service, and taken by the call as the key it
+  // stands for. If it cannot be understood the question simply stands: she
+  // says it again or presses a key, as she could on a real line. `fallback`
+  // is the key to press instead when the story is playing itself.
+  async function speak(sample, fallback) {
+    if (phase !== 'incall' || !live || pressing.current) return
+    const sessionId = live.sessionId
+    unlockSound()
+    // She may speak over the question, as people do. The voice stops, and the
+    // phone must know it has: a question that is not answered stays on screen.
+    stopSound()
+    setSpeaking(-1)
+    pressing.current = true
+    let understood = false
+    try {
+      let out
+      if (sample) {
+        setEar({ state: 'sending' })
+        out = await stage.saySample(sessionId, sample)
+      } else {
+        if (!navigator.mediaDevices?.getUserMedia) throw NO_MIC
+        const recording = listen({ quietMs: 900, waitMs: 6000, maxMs: 8000 })
+        mic.current = recording
+        setEar({ state: 'listening' })
+        const recorded = await recording.done
+        mic.current = null
+        if (!recorded) {
+          setEar(null)
+          toast('Nothing was heard. Say it again, or press a key.')
+          return
+        }
+        setEar({ state: 'sending' })
+        out = await stage.say(sessionId, (await blobToWav(recorded)).blob)
+      }
+      const heard = out.heard || {}
+      setEar({ heard })
+      // A sample is played back, so the room hears the answer the recogniser
+      // was given before the call moves on.
+      if (sample && heard.audio_url) {
+        const url = await clip(heard.audio_url)
+        if (url) await playClip(url)
+      }
+      understood = Boolean(heard.understood)
+      if (understood) setLive((was) => (was ? { ...was, turn: out.turn } : was))
+      else if (!fallback) toast('That was not heard as a yes or a no. Say it again, or press a key.')
+    } catch (e) {
+      mic.current = null
+      setEar(null)
+      if (!fallback) toast(sample ? say(e) : micSay(e), 'bad')
+    } finally {
+      pressing.current = false
+      refresh()
+    }
+    // Played for you: a voice that could not be used must not stop the story.
+    if (!understood && fallback) press(fallback)
+  }
+
+  // A message in her own words. On a real line this is the hotline's "say
+  // what is wrong after the tone"; here it is recorded on this page, or a
+  // sample is used. The service writes it down, translates it and looks for
+  // danger signs. Whatever it finds goes to the worker to decide.
+  async function leaveMessage(sample) {
+    if (!patientId || memo?.state === 'listening' || memo?.state === 'sending') return
+    unlockSound()
+    try {
+      let out
+      if (sample) {
+        setMemo({ state: 'sending' })
+        out = await stage.voiceReportSample(patientId, sample)
+      } else {
+        if (!navigator.mediaDevices?.getUserMedia) throw NO_MIC
+        const recording = listen({ quietMs: 1800, waitMs: 8000, maxMs: 20000 })
+        mic.current = recording
+        setMemo({ state: 'listening' })
+        const recorded = await recording.done
+        mic.current = null
+        if (!recorded) {
+          setMemo({ state: 'ready' })
+          toast('Nothing was heard. Try again a little closer to the microphone.')
+          return
+        }
+        setMemo({ state: 'sending' })
+        out = await stage.voiceReport(patientId, (await blobToWav(recorded)).blob)
+      }
+      setMemo({ state: 'done', out })
+      refresh()
+      if (sample && out.heard?.audio_url) {
+        const url = await clip(out.heard.audio_url)
+        if (url) playClip(url)
+      }
+    } catch (e) {
+      mic.current = null
+      setMemo({ state: 'ready' })
+      toast(sample ? say(e) : micSay(e), 'bad')
+    }
+  }
+  function openMessage() {
+    setMemo({ state: 'ready' }); setView('voice')
+  }
+  function closeMessage() {
+    if (mic.current) mic.current.cancel()
+    stopSound()
+    setView('home'); setMemo(null)
   }
 
   function patchAnswer() {
@@ -302,9 +460,12 @@ function DemoPhone({
     } else if ((phase === 'incall' || phase === 'connecting') && live) {
       const sessionId = live.sessionId
       const dialled = (live.turn?.connecting || []).length > 0
+      if (mic.current) mic.current.cancel()
       onBridge(null)
       await stage.hangup(sessionId, 'hung_up', dialled ? through : undefined).catch(() => {})
       finish(sessionId)
+    } else if (view === 'voice') {
+      closeMessage()
     } else {
       setView('home'); setUssd(null)
     }
@@ -347,6 +508,26 @@ function DemoPhone({
   }
 
   register(slot, { key, green, red: hangUp })
+
+  // Played for you: while the story is playing itself, this phone picks up
+  // when it rings and gives the answer the story needs, a beat after the
+  // voice has finished so each line can be heard first.
+  useEffect(() => {
+    if (!auto || !(ringing || patchRinging)) return undefined
+    const timer = setTimeout(() => (patchRinging ? patchAnswer() : answer()), 1700)
+    return () => clearTimeout(timer)
+  }, [auto, ringing, patchRinging]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!auto || phase !== 'incall' || speaking >= 0 || !turn || turn.ended) return undefined
+    if (turn.expects !== 'digit' || (turn.connecting || []).length) return undefined
+    const answer = auto(turn, live.sessionId)
+    if (!answer) return undefined
+    const timer = setTimeout(() => {
+      if (answer.sample && turn.speakable === true) speak(answer.sample, answer.digit)
+      else press(answer.digit || answer)
+    }, 1000)
+    return () => clearTimeout(timer)
+  }, [auto, phase, speaking, turn]) // eslint-disable-line react-hooks/exhaustive-deps
 
   /* What the screen shows, and what the keys under it mean. */
   let screen
@@ -407,15 +588,49 @@ function DemoPhone({
             {through ? bridge.name : dialled.map((who) => who.name || who.phone).join('\n')}
           </div>
         ) : <div className="lcd-text">{part?.text || ''}</div>}
-        {turn?.expects === 'digit' && options && <div className="lcd-foot"><span>{options}</span></div>}
+        {ear?.state ? (
+          <div className="lcd-foot">
+            <span>{ear.state === 'listening' ? 'Listening' : 'Understanding'}</span>
+            <WaveBars />
+          </div>
+        ) : turn?.expects === 'digit' && options && <div className="lcd-foot"><span>{options}</span></div>}
       </>
     )
     softRight = { label: 'End', onClick: hangUp }
+    // A yes or a no can be said instead of pressed.
+    const canSpeak = slot === 'mother' && turn?.speakable === true && !dialled.length
+    if (canSpeak) {
+      softLeft = ear?.state === 'listening'
+        ? { label: 'Done', onClick: () => mic.current?.finish() }
+        : { label: 'Speak', onClick: () => speak(), disabled: Boolean(ear?.state) }
+    }
     if (dialled.length) {
       note = through
         ? { label: 'Talking', text: `She is speaking with ${bridge.name}. Either of them can hang up.` }
         : { label: 'Put through', text: `Mabia is ringing ${dialled.map((who) => who.name || who.phone).join(', ')} for her. Answer on that phone, or let it ring out.` }
-    } else if (part) note = { label: meta.hears, text: part.english || part.text, voice: VOICE[voice] }
+    } else if (part) {
+      note = {
+        label: meta.hears, text: part.english || part.text, voice: VOICE[voice],
+        said: ear?.heard,
+        // A sample is offered only where the recogniser is known to hear
+        // it: a machine voice saying one short word is hard for it, and in
+        // some languages it cannot do it yet. Her own voice can always try.
+        more: canSpeak && speaking < 0 && !ear?.state && (
+          <div className="speak-row">
+            {(turn.sample_answers || []).length > 0 ? (
+              <>
+                <span>She can say it instead. No microphone here?</span>
+                {turn.sample_answers.map((word) => (
+                  <button type="button" className="quiet small" key={word}
+                          onClick={() => speak(word)}>Sample {word}</button>
+                ))}
+              </>
+            ) : <span>She can say it instead: press Speak. There is no sample answer in this language yet.</span>}
+            {recorded && <span className="memo-public">{recorded.answer}</span>}
+          </div>
+        ),
+      }
+    }
   } else if (phase === 'ended') {
     screen = (
       <div className="lcd-center">
@@ -438,6 +653,55 @@ function DemoPhone({
     if (messages.length > 1) softLeft = { label: 'Next', onClick: nextMessage }
     softRight = { label: 'Back', onClick: () => setView('home') }
     if (message) note = { label: 'Text message', text: message.body }
+  } else if (view === 'voice') {
+    const state = memo?.state || 'ready'
+    const out = memo?.out
+    const signs = out?.signs || []
+    screen = (
+      <div className="lcd-center">
+        <div className="lcd-soft lcd-small">Mabia hotline</div>
+        <div className="lcd-title">
+          {state === 'listening' ? 'Listening' : state === 'sending' ? 'Sending' : state === 'done' ? 'Message sent' : 'Voice message'}
+        </div>
+        <div className="lcd-small">
+          {state === 'listening' ? <WaveBars /> : state === 'sending' ? 'One moment'
+            : state === 'done' ? 'A worker will see it' : 'Say what is wrong'}
+        </div>
+      </div>
+    )
+    softLeft = state === 'listening'
+      ? { label: 'Done', onClick: () => mic.current?.finish() }
+      : { label: state === 'done' ? 'Again' : 'Speak', onClick: () => leaveMessage(), disabled: state === 'sending' }
+    softRight = { label: 'Back', onClick: closeMessage }
+    // Words that were never written down were never read for danger signs,
+    // and saying "none found" about them would be a claim nobody checked.
+    const written = Boolean(out?.heard?.text)
+    note = state === 'done' && out ? {
+      said: out.heard || {},
+      label: signs.length ? 'Danger signs found' : written ? 'No danger sign found' : 'Not written down',
+      text: signs.length
+        ? `${signs.map((sign) => sign.label || sign.code).join(', ')}. ${out.emergency_id ? 'An alert is waiting for the worker, who decides what happens next.' : 'The worker has the message.'}`
+        : written
+          ? 'Nothing in it matched a danger sign. The worker still has the message and the recording.'
+          : `${out.heard?.error || 'The recording could not be put into words.'} The worker still has the recording and can play it.`,
+    } : {
+      label: 'Voice message',
+      text: 'She says what is wrong in her own words. Mabia writes it down, translates it and looks for danger signs. A worker decides what happens.',
+      more: state === 'ready' && (
+        <>
+          {recorded && <p className="memo-public">{recorded.message}</p>}
+          {(samples || []).length > 0 && (
+            <div className="memo-samples">
+              <span>No microphone here? Use a sample message, spoken in her language:</span>
+              {samples.map((sample) => (
+                <button type="button" className="quiet small" key={sample.key}
+                        onClick={() => leaveMessage(sample.key)}>{sample.english}</button>
+              ))}
+            </div>
+          )}
+        </>
+      ),
+    }
   } else if (view === 'ussd') {
     screen = (
       <>
@@ -484,11 +748,28 @@ function DemoPhone({
         </div>
         {note ? (
           <>
+            {note.said && (
+              <Heard heard={note.said}
+                     took={view === 'voice' ? '' : note.said.understood
+                       ? `Taken as ${note.said.understood}` : 'Not taken as a yes or a no'} />
+            )}
             <div className="label">{note.label}</div>
             <p>{note.text}</p>
             {note.voice && <div className="voice">{note.voice}</div>}
+            {note.more}
           </>
-        ) : children}
+        ) : (
+          <>
+            {children}
+            {slot === 'mother' && samples && patientId && phase === 'idle' && view === 'home' && (
+              <div className="speak-row">
+                <button type="button" className="quiet small" onClick={openMessage}>
+                  <I.Mic size={14} /> Leave a voice message
+                </button>
+              </div>
+            )}
+          </>
+        )}
       </div>
     </div>
   )
@@ -534,14 +815,17 @@ function storyOf(data, closed, answered) {
   if (finished) {
     next = { text: 'That is the whole path: a danger sign on a phone call, to a woman in care.', act: 'reset' }
   } else if (ringingFor(mother)) {
-    next = { text: `${first}'s phone is ringing. Press its green key to answer.` }
+    next = { text: `${first}'s phone is ringing. Press its green key to answer.`, told: `Mabia is ringing ${first} for her check-in. She picks up.` }
   } else if (mother.call && (mother.call.turn?.connecting || []).length) {
     const names = mother.call.turn.connecting.map((who) => who.name || who.phone).join(', ')
     next = { text: `Mabia is putting her through to ${names}. Answer on the ringing phone, or reject it to see what happens when nobody picks up.` }
   } else if (mother.call && mother.call.purpose === 'hotline') {
     next = { text: 'She flashed the hotline and Mabia rang her back. 1 reports an emergency, 2 asks for transport, 9 reaches a nurse.' }
   } else if (mother.call) {
-    next = { text: 'Answer for her on the keypad: 1 is yes, 2 is no. Say yes to a danger sign to see an emergency.' }
+    next = {
+      text: 'Answer for her on the keypad: 1 is yes, 2 is no. Say yes to a danger sign to see an emergency.',
+      told: `Mabia asks ${first} about each danger sign in her own language. She answers yes to bleeding, and no to the rest.`,
+    }
   } else if (!em && mother.last_call) {
     next = {
       text: mother.last_call.outcome === 'completed'
@@ -552,19 +836,33 @@ function storyOf(data, closed, answered) {
   } else if (!em) {
     next = { text: `Start with ${first}'s check-in call.`, act: 'call' }
   } else if (em.status === 'pending_validation') {
-    next = { text: `${(worker.name || 'The worker').split(' ')[0]} has the alert. Confirm it to text the family and ring a driver.`, act: 'confirm' }
+    next = {
+      text: `${(worker.name || 'The worker').split(' ')[0]} has the alert. Confirm it to text the family and ring a driver.`,
+      told: `${(worker.name || 'The worker').split(' ')[0]} already has the alert on her phone, while the call is still going. Nothing goes out until she confirms it, which she does when the call ends.`,
+      act: 'confirm',
+    }
   } else if (em.status === 'no_transport') {
     next = { text: 'No driver could take her. The worker is told, and arranges transport by hand.', act: 'outcome' }
   } else if (ringingFor(driver)) {
-    next = { text: `${(driver.name || 'The driver').split(' ')[0]}'s phone is ringing. Answer it: 1 accepts the trip, 2 declines and the next driver is rung.` }
+    next = {
+      text: `${(driver.name || 'The driver').split(' ')[0]}'s phone is ringing. Answer it: 1 accepts the trip, 2 declines and the next driver is rung.`,
+      told: `Her family has been texted, and ${(driver.name || 'the nearest driver').split(' ')[0]} is being rung.`,
+    }
   } else if (driver.call) {
-    next = { text: 'On the driver\'s phone, press 1 to accept or 2 to decline.' }
+    next = {
+      text: 'On the driver\'s phone, press 1 to accept or 2 to decline.',
+      told: `${(driver.name || 'The driver').split(' ')[0]} hears what is needed and answers with one key. If he cannot come, the next driver is rung.`,
+    }
   } else if (!accepted) {
     next = { text: 'Ringing the nearest driver.' }
   } else if (!arrived) {
-    next = { text: 'A driver is on the way and the facility has been told. Record her arrival when she gets there.', act: 'arrived' }
+    next = {
+      text: 'A driver is on the way and the facility has been told. Record her arrival when she gets there.',
+      told: 'A driver is on the way, and the facility was texted the moment the trip was accepted, so a midwife is ready.',
+      act: 'arrived',
+    }
   } else {
-    next = { text: 'She has arrived. Record how it ended.', act: 'outcome' }
+    next = { text: 'She has arrived. Record how it ended.', told: 'She has arrived. The worker records how it ended.', act: 'outcome' }
   }
   return { done, now, next }
 }
@@ -576,6 +874,10 @@ const ACTS = {
   outcome: { label: 'Record: care received', Icon: I.Check, tone: 'primary' },
   reset: { label: 'Start again', Icon: I.Refresh, tone: '' },
 }
+
+// How long each of the worker's own steps waits while the story plays itself:
+// long enough to read what has just arrived on the phones.
+const AUTO_WAIT = { call: 700, confirm: 4200, arrived: 4500, outcome: 4000 }
 
 /* ── The stage ─────────────────────────────────────────────────────────── */
 
@@ -596,6 +898,10 @@ export default function Demo() {
   const inflight = useRef(false)
   const stageRef = useRef(null)
   const [unit, setUnit] = useState(9.4)
+  const [playing, setPlaying] = useState(false)     // the story is playing itself
+  const [samples, setSamples] = useState(null)      // sample voice messages, or null where the server takes none
+  const [onCall, setOnCall] = useState({})          // which phones are on a call
+  const played = useRef({ called: false, declined: '' })
   const clock = useClock()
 
   const load = useCallback(async () => {
@@ -625,6 +931,24 @@ export default function Demo() {
   }, [load, busy])
 
   useEffect(() => { if (patientId) sessionStorage.setItem(PICK, patientId) }, [patientId])
+  // Anyone can sign in to the public demo, so a visitor is told before she
+  // speaks where her voice goes and who else can hear it.
+  const recorded = useMemo(() => (data?.public_demo ? {
+    answer: 'This demo is open to everyone. Your voice is sent to our language service to be written down. It is not kept.',
+    message: `This demo is open to everyone. A message you record is sent to our language service, and other visitors can play it for the next ${data.recordings_minutes || 15} minutes. After that only the words stay.`,
+  } : null), [data?.public_demo, data?.recordings_minutes])
+
+  // Asked again when the woman changes: a sample is the machine voice reading
+  // a line in her language, and not every language has a voice.
+  const herLanguage = data?.patient?.language
+  useEffect(() => {
+    if (!herLanguage) return undefined
+    let alive = true
+    stage.voiceSamples(herLanguage)
+      .then((out) => { if (alive) setSamples(Array.isArray(out) ? out : out?.samples || []) })
+      .catch(() => {})
+    return () => { alive = false }
+  }, [herLanguage])
   useEffect(() => () => stopSound(), [])
 
   // Get her voice clips ready before anyone presses Start.
@@ -709,6 +1033,10 @@ export default function Demo() {
   }, [active])
 
   const register = useCallback((slot, fns) => { handlers.current[slot] = fns }, [])
+  const onPhase = useCallback((slot, busy) => {
+    setOnCall((was) => (Boolean(was[slot]) === busy ? was : { ...was, [slot]: busy }))
+  }, [])
+  const talkingNow = Object.values(onCall).some(Boolean)
   const onAnswered = useCallback((sessionId) => {
     setAnswered((was) => new Set(was).add(sessionId))
   }, [])
@@ -734,9 +1062,13 @@ export default function Demo() {
       outcome: 'care_received', note: 'Recorded from the demo phones',
     })),
     reset: () => run('reset', async () => {
+      setPlaying(false)
       stopSound()
       setAsking('')
       await stage.reset()
+      // This page asked for the reset, so it already knows: take the new
+      // database's id quietly instead of being told about it by the shell.
+      await lookForReset().catch(() => {})
       lastEmergency.current = null
       setClosed(null); setAnswered(new Set()); setOpenedAt(Date.now() - 3000)
       toast('The demo is back at the start.')
@@ -752,6 +1084,7 @@ export default function Demo() {
   })
 
   function choose(id) {
+    setPlaying(false)
     stopSound()
     lastEmergency.current = null
     setClosed(null); setData(null); setPatientId(id)
@@ -766,10 +1099,64 @@ export default function Demo() {
     () => (data && data.enabled !== false ? storyOf(data, closed, answered) : null),
     [data, closed, answered])
 
+  // Played for you. The phones answer themselves with the answers that tell
+  // the story: she says it is a good time, and yes, she is bleeding; the first
+  // driver cannot come, so the next one is rung and accepts. The worker's own
+  // steps are pressed after a pause long enough to read what has just arrived.
+  const auto = useMemo(() => ({
+    mother: (turn) => {
+      const keys = (turn.parts || []).map((part) => part.key)
+      // The one answer she gives aloud: the server speaks a yes in her
+      // language and the recogniser has to hear it as one.
+      if (keys.includes('danger_bleeding')) {
+        return (turn.sample_answers || []).includes('yes') ? { sample: 'yes', digit: '1' } : '1'
+      }
+      if (keys.some((key) => /consent/.test(key || ''))) return '1'
+      return '2'
+    },
+    driver: (turn, sessionId) => {
+      const state = played.current
+      if (!state.declined) state.declined = sessionId
+      return state.declined === sessionId ? '2' : '1'
+    },
+  }), [])
+  const nextAct = story?.next?.act
+  useEffect(() => {
+    if (!playing || working || asking) return undefined
+    if (!nextAct) return undefined                    // a phone has the next move
+    // One voice at a time. Her alert reaches the worker while she is still on
+    // the line, which is the point, but the worker's next step waits for the
+    // call to finish so that two phones are never speaking over each other.
+    if (talkingNow && nextAct !== 'call') return undefined
+    // Over, or back at the start a second time: the story has been told.
+    if (nextAct === 'reset' || (nextAct === 'call' && played.current.called)) {
+      setPlaying(false)
+      return undefined
+    }
+    const timer = setTimeout(() => {
+      if (nextAct === 'call') played.current.called = true
+      acts[nextAct]()
+    }, AUTO_WAIT[nextAct] || 3000)
+    return () => clearTimeout(timer)
+  }, [playing, nextAct, working, asking, talkingNow]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  function togglePlay() {
+    unlockSound()
+    if (!playing) played.current = { called: false, declined: '' }
+    setPlaying(!playing)
+  }
+
   if (error && !data) return (
     <>
       <div className="stage-head"><h1>Demo phones</h1></div>
       <Failed error={error} onRetry={load} />
+      {/* If it is the demo's own data that will not load, trying again shows
+          the same thing. Putting the demo back is the way out, and it has to
+          be reachable from here. */}
+      <button type="button" className="quiet mt-2" disabled={Boolean(working)}
+              onClick={() => acts.reset()}>
+        <I.Refresh size={15} /> Start again
+      </button>
     </>
   )
   if (!data) return (
@@ -824,7 +1211,9 @@ export default function Demo() {
               <span role="alertdialog" aria-label="Start again">
                 <strong>Put the demo data back to how it began?</strong> Anything entered since is removed.
               </span>
-            ) : <span><strong>Next.</strong> {story.next.text}</span>}
+            ) : playing
+              ? <span><strong>Playing.</strong> {story.next.told || story.next.text}</span>
+              : <span><strong>Next.</strong> {story.next.text}</span>}
             <span className="spacer" />
             <span className="stage-chip" title={audio.error || undefined}>
               <span className={`dot ${voiceChip.tone}`} /> {voiceChip.text}
@@ -839,7 +1228,12 @@ export default function Demo() {
                 <button type="button" className="small" autoFocus onClick={() => setAsking('')}>Keep it</button>
               </>
             )}
-            {asking !== 'bar' && act && (story.next.act !== 'reset' || data.demo) && (
+            {asking !== 'bar' && story.next.act !== 'reset' && (
+              <button type="button" className="small" onClick={togglePlay} aria-pressed={playing}>
+                {playing ? <I.Stop size={15} /> : <I.Play size={15} />} {playing ? 'Stop' : 'Play it for me'}
+              </button>
+            )}
+            {asking !== 'bar' && act && !playing && (story.next.act !== 'reset' || data.demo) && (
               <button type="button" className={`small ${act.tone}`}
                       disabled={Boolean(working)}
                       onClick={story.next.act === 'reset' ? () => setAsking('bar') : acts[story.next.act]}>
@@ -858,7 +1252,12 @@ export default function Demo() {
                        patch={patchFor(phone)} bridge={bridge} onBridge={setBridge}
                        active={active === slot} onSelect={() => setActive(slot)}
                        refresh={load} answered={answered} onAnswered={onAnswered}
-                       register={register} onFlash={acts.flash}>
+                       register={register} onFlash={acts.flash}
+                       auto={playing ? auto[slot] : null}
+                       onPhase={onPhase}
+                       patientId={slot === 'mother' ? chosen : null}
+                       samples={slot === 'mother' ? samples : null}
+                       recorded={slot === 'mother' ? recorded : null}>
               {slot === 'mother' && (
                 <>
                   <div className="label"><I.Phone size={13} /> Any phone, no data, no app</div>

@@ -13,6 +13,7 @@ import { serverTime } from '../lib/time'
 import { RISK, Stale, emergencyState, inWords, reasonLabel } from '../lib/care'
 import { display as phone } from '../phone'
 import * as I from '../components/Icons'
+import VoiceNote from '../components/VoiceNote'
 
 // One woman's record, in the order a worker needs it: who she is and whether
 // anything is urgent, then what can be done, then what has happened.
@@ -263,6 +264,8 @@ export default function Patient() {
         </div>
       </div>
 
+      {(p.voice_reports || []).length > 0 && <VoiceMessages reports={p.voice_reports} />}
+
       <History events={p.events || []} />
     </>
   )
@@ -283,6 +286,7 @@ function Emergency({ emergency, community, onDone }) {
         <span className="meta">Raised {ago(emergency.created_at)}</span>
       </div>
       <div className="card-body emergency-body">
+        {emergency.voice && <VoiceNote voice={emergency.voice} />}
         {emergency.alert_failed && (
           <div className="notice bad">
             A text message about this emergency was not delivered.
@@ -665,6 +669,45 @@ function VisitFlow({ patient, onDone, onCancel, startingNote = '' }) {
 }
 
 
+/* ── What she has said in her own words ─────────────────────────────── */
+
+// Every message she has left, whether or not a danger sign was found in it.
+// One with no sign in it is still hers and still worth a listen: the machine
+// reading it is the part that can be wrong.
+function VoiceMessages({ reports }) {
+  const [all, setAll] = useState(false)
+  const shown = all ? reports : reports.slice(0, 2)
+  return (
+    <section className="card" aria-labelledby="pt-voice">
+      <div className="card-head">
+        <I.Mic size={16} />
+        <h2 id="pt-voice">Voice messages</h2>
+        <span className="spacer" />
+        <span className="meta">{reports.length}</span>
+      </div>
+      <div className="card-body">
+        {shown.map(report => (
+          <div className="voicemsg" key={report.event_id}>
+            <div className="voicemsg-when">
+              {ago(report.at)}
+              {(report.signs || []).length > 0
+                ? ` · ${report.signs.map(sign => sign.label || sign.code).join(', ')}`
+                : ' · no danger sign found'}
+            </div>
+            <VoiceNote voice={report} />
+          </div>
+        ))}
+        {reports.length > 2 && !all && (
+          <button type="button" className="quiet small" onClick={() => setAll(true)}>
+            Show all {reports.length}
+          </button>
+        )}
+      </div>
+    </section>
+  )
+}
+
+
 /* ── What has happened ──────────────────────────────────────────────── */
 
 const TITLES = {
@@ -676,7 +719,7 @@ const TITLES = {
   emergency_validated: 'Emergency confirmed', referral_outcome: 'Outcome recorded',
   nurse_routed: 'Put through to a nurse', transport_requested: 'Transport asked for',
   red_closed: 'Emergency closed', delivered: 'Delivered',
-  care_circle_set: 'Care circle changed',
+  care_circle_set: 'Care circle changed', voice_report: 'Voice message',
 }
 
 const SHOWN_FIRST = 8
@@ -753,6 +796,13 @@ function detail(e) {
         .filter(Boolean).join('. ')
     case 'care_circle_set':
       return [p.role && inWords(p.role), p.now?.name].filter(Boolean).join(': ')
+    case 'voice_report': {
+      const found = (p.signs || []).map(sign => sign.label || reasonLabel(`sign.${sign.code}`))
+      return [
+        p.english || p.heard ? `"${shorten(p.english || p.heard, 140)}"` : 'Nothing could be written down',
+        found.length ? `Danger signs found: ${found.join(', ')}` : 'No danger sign found',
+      ].join(' · ')
+    }
     default:
       return typeof p.note === 'string' ? p.note : ''
   }

@@ -73,14 +73,56 @@ class BodyLimit:
     MESSAGE = "That is too large to send. The limit is 6 MB."
 
     async def _refuse(self, send):
-        import json
-        body = json.dumps({"detail": self.MESSAGE}).encode()
-        await send({"type": "http.response.start", "status": 413,
-                    "headers": [(b"content-type", b"application/json"),
-                                (b"content-length", str(len(body)).encode())]})
-        await send({"type": "http.response.body", "body": body})
+        await _answer(send, 413, self.MESSAGE)
 
 
+async def _answer(send, status: int, detail: str) -> None:
+    """A JSON refusal sent from a middleware, in the shape the routes use."""
+    import json
+    body = json.dumps({"detail": detail}).encode()
+    await send({"type": "http.response.start", "status": status,
+                "headers": [(b"content-type", b"application/json"),
+                            (b"content-length", str(len(body)).encode())]})
+    await send({"type": "http.response.body", "body": body})
+
+
+class UploadsSignedIn:
+    """Refuse an upload from nobody, before a byte of it is read.
+
+    A file sent to a route is read into a temporary file before the route
+    runs, and so before the route's own sign-in check. Every route that takes
+    a file is for a signed-in worker. So a request that carries a file and no
+    valid token is answered 401 here, and its body is never read. The route
+    still checks the token and the worker itself: this only moves the refusal
+    ahead of the reading.
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope.get("method") in ("POST", "PUT", "PATCH"):
+            headers = dict(scope.get("headers") or [])
+            kind = headers.get(b"content-type", b"").decode("latin-1").lower()
+            if kind.startswith("multipart/"):
+                from .security import decode_token
+                given = headers.get(b"authorization", b"").decode("latin-1")
+                token = (given.split(" ", 1)[1].strip()
+                         if given.lower().startswith("bearer ") else "")
+                try:
+                    known = bool(token) and bool(decode_token(token))
+                except Exception:
+                    known = False
+                if not known:
+                    # The same words the routes use, so the app signs a worker
+                    # out on an expired session here as it does anywhere else.
+                    await _answer(send, 401,
+                                  "Session expired" if token else "Sign in first")
+                    return
+        await self.app(scope, receive, send)
+
+
+app.add_middleware(UploadsSignedIn)
 app.add_middleware(BodyLimit)
 
 # allow_credentials must stay False while allow_origins can be "*": browsers

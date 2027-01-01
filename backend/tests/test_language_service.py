@@ -173,6 +173,17 @@ def test_a_deployment_can_switch_the_english_voice_off(space, monkeypatch):
     assert "tekyerema" not in pipeline.providers_for("english")
 
 
+def test_a_failure_to_reach_the_service_does_not_print_its_address(
+        space, monkeypatch):
+    def down(*args, **kwargs):
+        raise tekyerema.httpx.ConnectError("no route")
+    monkeypatch.setattr(tekyerema, "_send", down)
+    result = tekyerema.synthesise("Kana da zazzabi?", "hausa")
+    assert not result.ok
+    assert "ConnectError" in result.error and SPACE not in result.error
+    assert "http" not in result.error
+
+
 def test_someone_waiting_is_given_a_shorter_wait_than_a_batch(space):
     """Each request is given what is left of one budget for the whole clip,
     so the three of them together cannot outlast it."""

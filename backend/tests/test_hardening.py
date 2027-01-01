@@ -812,3 +812,38 @@ def test_a_language_nobody_knows_is_spoken_in_english_not_silence(
     for language in ("../dagbani", "dagbani/../dagbani", "_machine", ""):
         said = ivr.say_or_play(db, "http://x", language, "danger_bleeding", "x")
         assert said == "<Say>x</Say>", language
+
+
+def test_an_upload_from_nobody_is_refused_before_it_is_read(client, db, auth):
+    """A file is read before the route runs, and so before its sign-in check.
+    Without this anybody could have the service read six megabytes at a time."""
+    import asyncio
+
+    def ask(headers):
+        sent = []
+
+        async def receive():
+            raise AssertionError("the body of an upload from nobody was read")
+
+        async def send(message):
+            sent.append(message)
+        scope = {"type": "http", "method": "POST", "http_version": "1.1",
+                 "scheme": "http", "path": "/api/language/hear",
+                 "raw_path": b"/api/language/hear", "query_string": b"",
+                 "root_path": "", "server": ("testserver", 80),
+                 "client": ("203.0.113.9", 1),
+                 "headers": [(b"content-type",
+                              b"multipart/form-data; boundary=x"),
+                             (b"content-length", b"5000000")] + headers}
+        asyncio.run(app(scope, receive, send))
+        return sent[0]["status"], json.loads(sent[1]["body"])["detail"]
+
+    assert ask([]) == (401, "Sign in first")
+    assert ask([(b"authorization", b"Bearer not-a-token")]) == (401, "Session expired")
+
+    # A worker who is signed in is still heard, and a form that is not a file
+    # (a telephone provider's webhook) is not asked for a token here.
+    said = client.post("/api/language/hear", headers=auth,
+                       data={"language": LANGUAGE},
+                       files={"file": ("a.wav", wav(), "audio/wav")})
+    assert said.status_code != 401

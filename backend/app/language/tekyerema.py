@@ -388,8 +388,10 @@ def _exchange(name: str, data: list, deadline: float, budget: float):
         return False, ("{}: no answer within {:.0f} seconds. It may be waking "
                        "up; try again in a minute".format(UNAVAILABLE, budget))
     except Exception as exc:
-        return False, "{}: could not reach {} ({})".format(
-            UNAVAILABLE, root, exc.__class__.__name__)
+        # The kind of failure, and not the address: this text reaches a
+        # screen, and where the service runs is for the operator to know.
+        return False, "{}: could not reach it ({})".format(
+            UNAVAILABLE, exc.__class__.__name__)
 
     if (status or 0) >= 400:
         return False, "{}: HTTP {} reading {}".format(UNAVAILABLE, status, name)

@@ -700,7 +700,7 @@ def space(monkeypatch, db):
 
     monkeypatch.setenv("TEKYEREMA_URL", "https://space.test")
     seen = {"translate": [], "speak": [], "open_transaction": [], "down": False}
-    gone = "Tekyerema is unavailable: could not reach https://space.test (ConnectError)"
+    gone = "Tekyerema is unavailable: could not reach it (ConnectError)"
 
     def translate(text, language, timeout=None):
         seen["translate"].append((text, language, timeout))

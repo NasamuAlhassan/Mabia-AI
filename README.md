@@ -75,7 +75,7 @@ That is the whole setup. No Docker, no Postgres, no telephony account — SQLite
 - **Demo phones** → http://localhost:5173/demo
 
 ```bash
-./scripts/test.sh    # 941 backend, 15 frontend
+./scripts/test.sh    # 956 backend, 15 frontend
 ```
 
 Two more checks look at the running app the way a visitor does, in a headless Edge or Chrome. Run them before a pitch or a practice, with `./scripts/dev.sh` running and `PUBLIC_DEMO=1` set for the backend:
@@ -273,7 +273,7 @@ backend/
     services.py        emergencies, dispatch, nurse cascade, no dead ends
     stage.py           what the Demo page shows: four handsets and one story
     api/               routes, incl. the voice and USSD webhooks
-  tests/               941 tests
+  tests/               956 tests
   audio/<language>/    recorded prompts, served publicly
   audio/_machine/      machine-made clips awaiting review; never committed
 frontend/src/pages/    Dashboard, Patients, Patient, Visits, Transport, Reports, Settings, Demo
@@ -400,8 +400,10 @@ Ghanaian languages, trained by our team lead on Ghanaian data. The first
 dataset we name is UGSpeechData from the University of Ghana, as released in
 WAXAL. [`docs/DATA_AND_MODELS.md`](docs/DATA_AND_MODELS.md) lists every
 dataset and model with its owner and licence, and
-[`docs/evaluation/`](docs/evaluation/) holds our own test of how well a spoken
-danger sign is understood, with the script that produced it.
+[`docs/evaluation/`](docs/evaluation/) holds our own tests, each with the script
+that produced it: how well a spoken danger sign is understood, and how the
+Dagbani recogniser does on 100 clips of real speech (word error rate 0.372,
+against 0.358 on its model card).
 
 The triage and nutrition engines are deterministic rule
 engines, not models. That is a choice, not a gap. A rule that fires because a

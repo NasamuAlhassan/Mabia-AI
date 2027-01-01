@@ -170,7 +170,22 @@ The translation training set also draws on sources from outside Ghana: OPUS wiki
 
 ## 7. Our own evaluation
 
-See [`docs/evaluation/`](evaluation/). The script that makes it is `backend/scripts/eval_voice.py`, so the numbers can be produced again.
+There are two tests in [`docs/evaluation/`](evaluation/). Each has the script that made it, so the numbers can be produced again.
+
+| Test | What it asks | Whose speech | Script | Page |
+|---|---|---|---|---|
+| The whole pipeline | Is a danger sign still found after a sentence is translated, spoken, heard and translated back? | The service's own voice | `backend/scripts/eval_voice.py` | [`voice-understanding.md`](evaluation/voice-understanding.md) |
+| The recogniser on real speech | Does the Dagbani recogniser, as we run it, hear people the way its card says? Does real speech raise false alarms? | 100 clips of 87 people from the WAXAL Dagbani test split, 32 minutes | `backend/scripts/eval_real_speech.py` | [`recogniser-real-speech.md`](evaluation/recogniser-real-speech.md) |
+
+On real speech the recogniser's word error rate was 0.372 (95% interval 0.341 to 0.406), against 0.358 on its card. Its character error rate was 0.127, against 0.122. So the model we run is the model the card describes.
+
+None of the 100 clips names a danger sign, so any sign found in one is a false alarm. Read the way the app reads a message, one clip raised one: the recogniser wrote "fiila", which is one letter from "fiiba", our table's word for fever. Fever is an amber sign, so it would have reached the health worker with the message and raised no emergency.
+
+The weak step is the one after the recogniser. These clips are long descriptions, a median of 41 words with no full stops, and in 44 of the 100 the English translation repeats the same four words three times or more. The English of a long message cannot be relied on to carry a danger sign. That is why Mabia also reads her own words and always sends the recording to her health worker.
+
+The clips are people describing pictures. They are not mothers reporting symptoms on a phone, so this does not yet tell us how well Mabia hears a mother.
+
+We ran the real-speech test on Kaggle with `backend/scripts/kaggle_real_speech.py`, so the audio never came to a laptop. [`recogniser-real-speech.run-info.json`](evaluation/recogniser-real-speech.run-info.json) records the commit, the time and the number of clips fetched.
 
 ## 8. Personal data and consent
 

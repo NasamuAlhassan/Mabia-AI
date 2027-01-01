@@ -1,0 +1,20 @@
+{
+ "started": "2027-01-01T13:44:59Z",
+ "finished": "2027-01-01T14:06:03Z",
+ "repository": "https://github.com/NasamuAlhassan/Mabia-AI.git",
+ "commit": "17d53b55b4d6d6f7277a9afb719d5d2e0de050d9",
+ "service": "https://princealhassannasamu-tekyerema-lang.hf.space",
+ "clips_asked": 100,
+ "runs_through_the_split": 10,
+ "max_calls": 400,
+ "script_exit_code": 0,
+ "results": [
+  "recogniser-real-speech.calls.jsonl",
+  "recogniser-real-speech.json",
+  "recogniser-real-speech.md"
+ ],
+ "audio_clips_fetched": 99,
+ "audio_megabytes_as_wav": 60.8,
+ "audio_saved_with_output": false,
+ "python": "3.13.18"
+}

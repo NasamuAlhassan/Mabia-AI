@@ -45,7 +45,7 @@ The health worker's app works offline and syncs later. Calls run on Africa's Tal
 
 The prototype is live and works from start to finish. On four on-screen phones, Mabia calls a mother, she reports bleeding, her health worker confirms it, two drivers are rung in turn and the facility is told. More than 900 automated tests cover the backend.
 
-**The recogniser on real speech.** On the WAXAL Dagbani test set, fine-tuning cut the word error rate from 0.872 to 0.358 and the character error rate from 0.335 to 0.122. Translation scores 37.52 chrF++ from English to Dagbani and 49.94 from Dagbani to English.
+**The recogniser on real speech.** On the WAXAL Dagbani test set, fine-tuning cut the word error rate from 0.872 to 0.358 and the character error rate from 0.335 to 0.122. We checked this ourselves through the live service, on 100 test clips from 87 speakers: word error rate 0.372 (95% interval 0.341 to 0.406), and one amber false alarm in 100 clips that name no danger sign. Translation scores 37.52 chrF++ from English to Dagbani and 49.94 from Dagbani to English.
 
 **The whole pipeline on maternal health sentences.** We wrote 36 sentences with a danger sign and 16 with none, added yes and no answers, and ran them in each language: 365 round trips in all. The service's own voice spoke them, so this tests the pipeline and not yet real speech.
 

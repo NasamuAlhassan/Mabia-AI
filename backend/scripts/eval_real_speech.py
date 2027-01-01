@@ -12,8 +12,10 @@ speech that the recogniser was not trained on is public:
       -> scored         word and character error rate against the corpus's
                         own transcript
       -> English        the service's translator
-      -> danger signs,  app/understanding.py and app/language/yesno.py, the
-         yes or no      same code the app runs
+      -> danger signs,  understanding.read_message and language/yesno.py,
+         yes or no      the same code the app runs: her own words against
+                        the word table for her language, and the English of
+                        them against the rules
 
 The clips are people describing pictures. None of them reports a danger sign
 and none is an answer to a question. So every danger sign the rules find in
@@ -34,7 +36,8 @@ page can be rebuilt without asking anyone for anything.
 
 Needs `ffmpeg` on the path: the corpus viewer serves MP3 and the recogniser
 reads WAV. The audio is kept in a temporary folder and never in the
-repository.
+repository. kaggle_real_speech.py does the same run on Kaggle's machine, for
+when the audio is too much for the connection at hand.
 
     cd backend
     TEKYEREMA_URL=https://...  .venv/Scripts/python.exe scripts/eval_real_speech.py --clips 6
@@ -61,7 +64,7 @@ if str(SCRIPTS) not in sys.path:
 import eval_voice as ev                            # noqa: E402
 from eval_voice import Calls, Runner, Tekyerema    # noqa: E402
 
-from app import understanding                      # noqa: E402
+from app import her_words, understanding           # noqa: E402
 from app.language import wav, yesno                # noqa: E402
 
 OUT_DIR = ev.OUT_DIR
@@ -83,15 +86,13 @@ CORPORA = {
         "held_out": "The recogniser was trained on the training split of "
                     "this corpus only; the test split was held out.",
     },
-    "ewe": {
-        "config": "ewe_asr", "split": "test",
-        "model": "tekyerema-asr-ctc-ewe-v3",
-        "card": {"wer": 0.344, "cer": None},
-        "held_out": "The recogniser was trained on the training split of "
-                    "this corpus and on Ewe Bible narration; the test split "
-                    "was held out.",
-    },
 }
+# Ewe is in the same corpus (config ewe_asr; the card of
+# tekyerema-asr-ctc-ewe-v3 gives a word error rate of 0.344 on its test
+# split). It is not listed because the dataset viewer this script reads from
+# cannot serve that split: on 2027-01-01 it answered "The parquet files of
+# the split do not match the features of the split." Listing it would offer
+# a run that cannot be made.
 
 # A description of a picture can run past a minute. The stage takes a
 # message of up to 25 seconds, so longer clips are not what is being asked.
@@ -188,6 +189,20 @@ def errors(reference: Optional[str], heard: Optional[str]) -> dict:
             "char_edits": ev.edit_distance(ref_chars, hyp_chars)}
 
 
+def repeats(text: Optional[str], run: int = 4, times: int = 3) -> bool:
+    """Whether a translation has gone round in a loop: the same run of four
+    words, three times or more. Ordinary English of this length does not do
+    that; a translator that has lost its place in a long sentence does."""
+    tokens = ev._plain(text).split()
+    seen: Dict[tuple, int] = {}
+    for at in range(len(tokens) - run + 1):
+        key = tuple(tokens[at:at + run])
+        seen[key] = seen.get(key, 0) + 1
+        if seen[key] >= times:
+            return True
+    return False
+
+
 def _ratio(edits: int, length: int) -> Optional[float]:
     return round(edits / length, 3) if length else None
 
@@ -271,7 +286,8 @@ def _read(runner: Runner, language: str, heard: dict) -> dict:
                "not_run" if heard.get("skipped") else "hear"),
            "error": heard.get("error"),
            "english": None, "reference_english": None,
-           "signs": [], "understood": None}
+           "signs": [], "signs_english": [], "signs_own": [],
+           "english_repeats": False, "understood": None}
     if row["failed"] or row["too_long"]:
         return row
     row.update(errors(row["reference"], row["heard"]))
@@ -282,15 +298,26 @@ def _read(runner: Runner, language: str, heard: dict) -> dict:
             row["translate_ms"] = back.get("ms")
         elif not back.get("skipped"):
             row["error"] = "to_english: {}".format(back.get("error"))
+    row["english_repeats"] = repeats(row["english"])
     # The transcript itself, translated: what the translator would have been
     # given had the recogniser made no mistake. For reading, not for scoring.
     if row["reference"]:
         back = runner.back(language, row["reference"])
         if back.get("ok"):
             row["reference_english"] = back["text"]
+    # Read the way the app reads a message: her own words against the table
+    # for her language, and the English of them against the rules. A sign
+    # found either way is a sign; the two readings are also kept apart, so
+    # the page can say which of them raised an alarm.
     row["signs"] = [{"code": s["code"], "severity": s["severity"],
-                     "matched": s["matched"]}
-                    for s in understanding.find_signs(row["english"] or "")]
+                     "matched": s["matched"], "via": s["via"],
+                     "word": s.get("word")}
+                    for s in understanding.read_message(
+                        row["heard"], language, row["english"])]
+    row["signs_english"] = [
+        s["code"] for s in understanding.find_signs(row["english"] or "")]
+    row["signs_own"] = [
+        s["code"] for s in her_words.find_signs(row["heard"] or "", language)]
     row["understood"] = yesno.decide(row["heard"] or "", language,
                                      row["english"]).understood
     return row
@@ -300,9 +327,12 @@ def run(runner: Runner, languages: List[str], clips: int, spread: int, *,
         rows_from: Callable[..., dict] = fetch_rows,
         wav_from: Callable[[str, Path], bytes] = fetch_wav,
         cache: Optional[Path] = None, offline: bool = False,
+        only: Optional[Dict[str, List[str]]] = None,
         log: Callable[[str], None] = lambda line: None) -> List[dict]:
     """Every clip of the plan, per language. With `offline` nothing is
-    fetched and nothing is asked: the rows are those already on file."""
+    fetched and nothing is asked: the rows are those already on file. `only`
+    then names the clips to take, per language and in order, so that a
+    rebuild gives the page that was there and not every clip ever heard."""
     cache = cache or Path(tempfile.gettempdir()) / "speech-eval-clips"
     out: List[dict] = []
     for language in languages:
@@ -310,6 +340,10 @@ def run(runner: Runner, languages: List[str], clips: int, spread: int, *,
         heard_rows: List[dict] = []
         if offline:
             heard_rows = _kept(runner.calls, language)
+            if only and only.get(language):
+                on_file = {row["clip"]: row for row in heard_rows}
+                heard_rows = [on_file[clip] for clip in only[language]
+                              if clip in on_file]
         else:
             first = rows_from(corpus["config"], corpus["split"], 0, 1)
             for offset, length in pages(first["total"], clips, spread):
@@ -330,6 +364,20 @@ def run(runner: Runner, languages: List[str], clips: int, spread: int, *,
             out.append(row)
             log(_line(row))
     return out
+
+
+def last_page(path: Path) -> Dict[str, List[str]]:
+    """The clips of the report already written, per language and in order:
+    {} when there is none to go by."""
+    try:
+        report = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    clips: Dict[str, List[str]] = {}
+    for row in report.get("rows") or []:
+        if row.get("clip") and not row.get("failed"):
+            clips.setdefault(row.get("language"), []).append(row["clip"])
+    return clips
 
 
 def _line(row: dict) -> str:
@@ -358,6 +406,8 @@ def summarise(rows: List[dict], languages: List[str]) -> dict:
                   if not r["failed"] and not r["too_long"] and r.get("ref_words")]
         read = [r for r in scored if r["english"] is not None or not r["heard"]]
         alarms = [r for r in read if r["signs"]]
+        by_english = [r for r in read if r.get("signs_english")]
+        by_own_words = [r for r in read if r.get("signs_own")]
         red = [r for r in alarms
                if any(s["severity"] == "red" for s in r["signs"])]
         answers = [r for r in scored if r["understood"]]
@@ -384,10 +434,23 @@ def summarise(rows: List[dict], languages: List[str]) -> dict:
             "false_alarms": len(alarms),
             "false_alarms_red": len(red),
             "false_alarm_interval": ev.wilson(len(alarms), len(read)),
+            # The two readings apart: which of them it was that spoke.
+            "false_alarms_english": len(by_english),
+            "false_alarms_own_words": len(by_own_words),
+            "own_words_table": {
+                "signs": her_words.covered(language),
+                "reviewed": her_words.reviewed(language)},
             "false_alarm_clips": [
-                {"clip": r["clip"], "english": r["english"],
-                 "signs": r["signs"]} for r in alarms],
+                {"clip": r["clip"], "heard": r["heard"],
+                 "english": r["english"], "signs": r["signs"]}
+                for r in alarms],
             "taken_as_answer": len(answers),
+            # The step after the recogniser: how long what it wrote is, and
+            # how often the English made from it goes round in a loop.
+            "heard_words_median": ev._median(
+                [len(words(r["heard"])) for r in scored]),
+            "english_repeats": sum(1 for r in read
+                                   if r.get("english_repeats")),
             "hear_ms_median": ev._median([r["hear_ms"] for r in scored]),
             "seconds_per_audio_second": ev._median(
                 [r["hear_ms"] / 1000.0 / r["audio_seconds"] for r in scored
@@ -396,6 +459,16 @@ def summarise(rows: List[dict], languages: List[str]) -> dict:
             "model": CORPORA[language]["model"],
         }
     return out
+
+
+def _alarm(sign: dict, clip: dict) -> str:
+    """One false alarm, in words: which sign, how serious, and what in the
+    clip was taken for it."""
+    if sign.get("via") == "her_words":
+        return "{} ({}), from her own words: \"{}\" was taken for \"{}\"".format(
+            sign["code"], sign["severity"], sign["matched"], sign.get("word"))
+    return "{} ({}), from the English: \"{}\" in \"{}\"".format(
+        sign["code"], sign["severity"], sign["matched"], clip.get("english"))
 
 
 def _pct(value: Optional[float]) -> str:
@@ -410,10 +483,12 @@ def markdown(report: dict) -> str:
     lines = [
         "# The recogniser on real speech", "",
         "Generated by `backend/scripts/eval_real_speech.py` on {} against "
-        "the live language service. Every clip, what was heard in it and "
+        "the live language service{}. Every clip, what was heard in it and "
         "what became of that is in `recogniser-real-speech.json`; every "
         "answer the service gave is in `recogniser-real-speech.calls.jsonl`."
-        .format(report["generated"][:10]), "",
+        .format(report["generated"][:10],
+                ", run on {}".format(report["ran_on"])
+                if report.get("ran_on") else ""), "",
         "The speech is from the **test split of WAXAL** (University of Ghana "
         "speech data, released by Google and partners, CC BY 4.0, "
         "<https://huggingface.co/datasets/{}>): people describing pictures, "
@@ -469,11 +544,31 @@ def markdown(report: dict) -> str:
         lines.append("- {}: {}. {}".format(
             language.title(), "; ".join(extra),
             CORPORA[language]["held_out"]))
+        table = s.get("own_words_table") or {}
+        lines.append(
+            "  - False alarms by reading: {} from her own words, {} from the "
+            "English. {}".format(
+                s.get("false_alarms_own_words", 0),
+                s.get("false_alarms_english", 0),
+                "The word table for {} names {} ({}).".format(
+                    language.title(), ", ".join(table["signs"]),
+                    "checked by a speaker" if table.get("reviewed")
+                    else "not yet checked by a speaker")
+                if table.get("signs") else
+                "There is no word table for {} yet, so only the English is "
+                "read.".format(language.title())))
+        if s.get("english_repeats"):
+            lines.append(
+                "  - In {} of {} clips the English of what was heard says "
+                "the same four words three times or more: the translator "
+                "goes round in a loop on a long description with no full "
+                "stops (the recogniser wrote a median of {:.0f} words a "
+                "clip).".format(s["english_repeats"], s["translated"],
+                                s.get("heard_words_median") or 0))
         for alarm in s["false_alarm_clips"]:
-            lines.append("  - False alarm in `{}`: {} from \"{}\".".format(
-                alarm["clip"], ", ".join(
-                    "{} (\"{}\")".format(x["code"], x["matched"])
-                    for x in alarm["signs"]), alarm["english"]))
+            lines.append("  - False alarm in `{}`: {}.".format(
+                alarm["clip"], "; ".join(_alarm(x, alarm)
+                                         for x in alarm["signs"])))
     lines += ["", "## What the recogniser wrote", "",
               "The first clips of each language, as they came. The English "
               "is the service's translation, of the corpus transcript and "
@@ -515,11 +610,23 @@ METHOD = [
     "were normalised, so a small difference between the two is not a "
     "finding.",
     "**The false-alarm column is the part that is new.** No clip names a "
-    "danger sign, so a sign found by the rules (`backend/app/"
-    "understanding.py`) in the English of what was heard is a false alarm "
-    "made by real speech going through the recogniser and the translator. "
-    "A false alarm on the stage is an emergency waiting for a health "
-    "worker to confirm; nothing is sent to a family or a driver on it.",
+    "danger sign, so a sign found in one is a false alarm made by real "
+    "speech. Each clip is read the way the app reads a message "
+    "(`understanding.read_message`): the words the recogniser wrote, "
+    "against the word table for the language (`backend/app/her_words.py`), "
+    "and the English of them, against the rules (`backend/app/"
+    "understanding.py`). A sign found either way counts. On the stage a "
+    "red sign is an emergency waiting for a health worker to confirm, and "
+    "an amber one reaches her with the message and raises none. Nothing is "
+    "sent to a family or a driver on either.",
+    "**Where it goes wrong is after the recogniser.** What the recogniser "
+    "writes is close to the transcript. The English made from it often is "
+    "not: these descriptions are long, the recogniser writes no full "
+    "stops, and in many of them the translator repeats one phrase over "
+    "and over. The count is in the notes under the table, and the clips "
+    "below show it. So the English of a long message cannot be relied on "
+    "to carry a danger sign. That is why the app reads her own words as "
+    "well, and why the recording always reaches her health worker.",
     "**What it cannot show** is whether a danger sign that *is* spoken is "
     "found: there is no public Dagbani speech that names one. That is the "
     "job of `voice-understanding.md`, with a machine voice, and of field "
@@ -547,14 +654,20 @@ REPRODUCE = [
     "and is never put in the repository. The run is sequential and "
     "resumable: a clip already in `recogniser-real-speech.calls.jsonl` is "
     "neither downloaded nor recognised again.",
+    "",
+    "`backend/scripts/kaggle_real_speech.py` does the same run on Kaggle's "
+    "machine, so that no audio comes to a laptop: only these result files "
+    "come back.",
 ]
 
 
 def build_report(rows: List[dict], languages: List[str], *, runner: Runner,
                  clips: int, spread: int, service: str,
-                 note: Optional[str] = None) -> dict:
+                 note: Optional[str] = None,
+                 ran_on: Optional[str] = None) -> dict:
     return {
         "generated": ev._now(),
+        "ran_on": ran_on or None,
         "service": service,
         "dataset": DATASET,
         "rules_version": understanding.RULES_VERSION,
@@ -588,6 +701,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--calls", default=str(CALLS_FILE))
     parser.add_argument("--json", default=str(JSON_FILE))
     parser.add_argument("--md", default=str(MD_FILE))
+    parser.add_argument("--ran-on", default="",
+                        help="where this run was made, for the page to say "
+                             "(kaggle_real_speech.py passes Kaggle)")
     parser.add_argument("--report-only", action="store_true",
                         help="make no calls; rebuild the page from the "
                              "results file")
@@ -612,11 +728,13 @@ def main(argv: Optional[List[str]] = None) -> int:
                     max_calls=0 if args.report_only else args.max_calls)
     rows = run(runner, languages, args.clips, args.spread,
                cache=Path(args.audio_cache) if args.audio_cache else None,
-               offline=args.report_only, log=print)
+               offline=args.report_only,
+               only=last_page(Path(args.json)) if args.report_only else None,
+               log=print)
     host = re.sub(r"^https?://", "", os.getenv("TEKYEREMA_URL", "")).strip("/")
     report = build_report(
         rows, languages, runner=runner, clips=args.clips, spread=args.spread,
-        service=host,
+        service=host, ran_on=args.ran_on,
         note="This page was rebuilt from the results file; no calls were "
              "made." if args.report_only else None)
     Path(args.json).parent.mkdir(parents=True, exist_ok=True)

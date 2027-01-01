@@ -1,0 +1,405 @@
+{
+ "about": "The sentences the voice evaluation runs. English source sentences, written for this evaluation, in the plain first person a woman would use. See eval_voice.py for what is done with them and docs/evaluation/voice-understanding.md for what came of it.",
+ "splits": "Each danger sign has three wordings. The first is 'dev': its round-trip output was looked at while the rules were being written, and the rules may have been adjusted for it. The other two are 'held_out': they were written before any of them was run, and the rules were not changed after seeing what came back. The held-out figures are the ones to quote.",
+ "languages": [
+  "dagbani",
+  "kusaal",
+  "twi",
+  "ewe",
+  "hausa",
+  "english"
+ ],
+ "signs": [
+  {
+   "id": "bleeding-a",
+   "code": "bleeding",
+   "split": "dev",
+   "english": "I am bleeding."
+  },
+  {
+   "id": "bleeding-b",
+   "code": "bleeding",
+   "split": "held_out",
+   "english": "Blood is coming out of me since this morning."
+  },
+  {
+   "id": "bleeding-c",
+   "code": "bleeding",
+   "split": "held_out",
+   "english": "I saw blood on my cloth when I woke up."
+  },
+  {
+   "id": "convulsions-a",
+   "code": "convulsions",
+   "split": "dev",
+   "english": "I had a fit this morning."
+  },
+  {
+   "id": "convulsions-b",
+   "code": "convulsions",
+   "split": "held_out",
+   "english": "I had convulsions in the night."
+  },
+  {
+   "id": "convulsions-c",
+   "code": "convulsions",
+   "split": "held_out",
+   "english": "My body was shaking and I fell down."
+  },
+  {
+   "id": "severe_headache-a",
+   "code": "severe_headache",
+   "split": "dev",
+   "english": "I have a very bad headache."
+  },
+  {
+   "id": "severe_headache-b",
+   "code": "severe_headache",
+   "split": "held_out",
+   "english": "My head hurts so much and I cannot see well."
+  },
+  {
+   "id": "severe_headache-c",
+   "code": "severe_headache",
+   "split": "held_out",
+   "english": "My eyes are blurred and my head is pounding."
+  },
+  {
+   "id": "reduced_fetal_movement-a",
+   "code": "reduced_fetal_movement",
+   "split": "dev",
+   "english": "My baby has not moved since yesterday."
+  },
+  {
+   "id": "reduced_fetal_movement-b",
+   "code": "reduced_fetal_movement",
+   "split": "held_out",
+   "english": "I cannot feel my baby moving."
+  },
+  {
+   "id": "reduced_fetal_movement-c",
+   "code": "reduced_fetal_movement",
+   "split": "held_out",
+   "english": "The baby has stopped kicking."
+  },
+  {
+   "id": "water_broken-a",
+   "code": "water_broken",
+   "split": "dev",
+   "english": "My water has broken."
+  },
+  {
+   "id": "water_broken-b",
+   "code": "water_broken",
+   "split": "held_out",
+   "english": "My waters broke in the night."
+  },
+  {
+   "id": "water_broken-c",
+   "code": "water_broken",
+   "split": "held_out",
+   "english": "Water is coming out of me and it will not stop."
+  },
+  {
+   "id": "severe_abdominal_pain-a",
+   "code": "severe_abdominal_pain",
+   "split": "dev",
+   "english": "I have very bad pain in my belly."
+  },
+  {
+   "id": "severe_abdominal_pain-b",
+   "code": "severe_abdominal_pain",
+   "split": "held_out",
+   "english": "My stomach hurts so much."
+  },
+  {
+   "id": "severe_abdominal_pain-c",
+   "code": "severe_abdominal_pain",
+   "split": "held_out",
+   "english": "I have severe pain in my abdomen."
+  },
+  {
+   "id": "difficulty_breathing-a",
+   "code": "difficulty_breathing",
+   "split": "dev",
+   "english": "I cannot breathe well."
+  },
+  {
+   "id": "difficulty_breathing-b",
+   "code": "difficulty_breathing",
+   "split": "held_out",
+   "english": "I am short of breath."
+  },
+  {
+   "id": "difficulty_breathing-c",
+   "code": "difficulty_breathing",
+   "split": "held_out",
+   "english": "It is hard for me to breathe."
+  },
+  {
+   "id": "unconscious-a",
+   "code": "unconscious",
+   "split": "dev",
+   "english": "I fainted this morning."
+  },
+  {
+   "id": "unconscious-b",
+   "code": "unconscious",
+   "split": "held_out",
+   "english": "I lost consciousness yesterday."
+  },
+  {
+   "id": "unconscious-c",
+   "code": "unconscious",
+   "split": "held_out",
+   "english": "I collapsed in the house."
+  },
+  {
+   "id": "fever-a",
+   "code": "fever",
+   "split": "dev",
+   "english": "I have a fever."
+  },
+  {
+   "id": "fever-b",
+   "code": "fever",
+   "split": "held_out",
+   "english": "My body is very hot."
+  },
+  {
+   "id": "fever-c",
+   "code": "fever",
+   "split": "held_out",
+   "english": "I have had a high temperature since yesterday."
+  },
+  {
+   "id": "swelling-a",
+   "code": "swelling",
+   "split": "dev",
+   "english": "My face and hands are swollen."
+  },
+  {
+   "id": "swelling-b",
+   "code": "swelling",
+   "split": "held_out",
+   "english": "My face is swollen."
+  },
+  {
+   "id": "swelling-c",
+   "code": "swelling",
+   "split": "held_out",
+   "english": "My hands and my face are swelling."
+  },
+  {
+   "id": "severe_vomiting-a",
+   "code": "severe_vomiting",
+   "split": "dev",
+   "english": "I keep vomiting."
+  },
+  {
+   "id": "severe_vomiting-b",
+   "code": "severe_vomiting",
+   "split": "held_out",
+   "english": "I have been vomiting all day and I cannot keep food down."
+  },
+  {
+   "id": "severe_vomiting-c",
+   "code": "severe_vomiting",
+   "split": "held_out",
+   "english": "I vomit everything I eat."
+  },
+  {
+   "id": "painful_urination-a",
+   "code": "painful_urination",
+   "split": "dev",
+   "english": "It hurts when I urinate."
+  },
+  {
+   "id": "painful_urination-b",
+   "code": "painful_urination",
+   "split": "held_out",
+   "english": "I feel pain when I pass urine."
+  },
+  {
+   "id": "painful_urination-c",
+   "code": "painful_urination",
+   "split": "held_out",
+   "english": "It burns when I urinate."
+  }
+ ],
+ "negatives": [
+  {
+   "id": "neg-01",
+   "split": "dev",
+   "english": "I am feeling well today."
+  },
+  {
+   "id": "neg-02",
+   "split": "dev",
+   "english": "Thank you for calling me."
+  },
+  {
+   "id": "neg-03",
+   "split": "dev",
+   "english": "I want to ask when my next visit is."
+  },
+  {
+   "id": "neg-04",
+   "split": "dev",
+   "english": "I am not bleeding."
+  },
+  {
+   "id": "neg-05",
+   "split": "dev",
+   "english": "I do not have a headache."
+  },
+  {
+   "id": "neg-06",
+   "split": "held_out",
+   "english": "The baby is moving well."
+  },
+  {
+   "id": "neg-07",
+   "split": "held_out",
+   "english": "I have no fever."
+  },
+  {
+   "id": "neg-08",
+   "split": "held_out",
+   "english": "I ate beans and fish yesterday."
+  },
+  {
+   "id": "neg-09",
+   "split": "held_out",
+   "english": "My husband has travelled to the market."
+  },
+  {
+   "id": "neg-10",
+   "split": "held_out",
+   "english": "I need money for transport to the clinic."
+  },
+  {
+   "id": "neg-11",
+   "split": "held_out",
+   "english": "I am tired because I worked on the farm."
+  },
+  {
+   "id": "neg-12",
+   "split": "held_out",
+   "english": "My mother is coming to stay with me."
+  },
+  {
+   "id": "neg-13",
+   "split": "held_out",
+   "english": "I have finished my medicine and I need more."
+  },
+  {
+   "id": "neg-14",
+   "split": "held_out",
+   "english": "Please call me again tomorrow morning."
+  },
+  {
+   "id": "neg-15",
+   "split": "held_out",
+   "english": "I slept well last night."
+  },
+  {
+   "id": "neg-16",
+   "split": "held_out",
+   "english": "My feet are fine and I can walk to the farm."
+  }
+ ],
+ "yesno_about": "Spoken answers, said by the service's machine voice in the language itself (not translated from English: the service translates both 'Yes' and 'No' into Dagbani and Kusaal as the same word). Every wording here came from the service during the probe that built the yes/no table, so this part is in-sample: it measures whether the recogniser hears the table's own words, not how a stranger's answer fares.",
+ "yesno": {
+  "dagbani": {
+   "yes": [
+    "Iin.",
+    "Ɛɛn.",
+    "Eei.",
+    "Iin, m mali."
+   ],
+   "no": [
+    "Aayi.",
+    "Ayei.",
+    "Aayi, m ka."
+   ]
+  },
+  "kusaal": {
+   "yes": [
+    "Ɛɛn.",
+    "Ɛɛ.",
+    "Ɛɛn, m mɔr."
+   ],
+   "no": [
+    "Ayei.",
+    "Aayi.",
+    "Ayei, m ka'."
+   ]
+  },
+  "twi": {
+   "yes": [
+    "Aane.",
+    "Yiw.",
+    "Aane, me ho ye."
+   ],
+   "no": [
+    "Daabi.",
+    "Dabi.",
+    "Daabi, enye saa."
+   ]
+  },
+  "ewe": {
+   "yes": [
+    "Ɛ̃.",
+    "Ɛ̃, mele nenema."
+   ],
+   "no": [
+    "Ao.",
+    "Ao, menye fifia o.",
+    "Ao, nyemele nenema o."
+   ]
+  },
+  "hausa": {
+   "yes": [
+    "E.",
+    "Ee.",
+    "Na'am.",
+    "Haka ne."
+   ],
+   "no": [
+    "A'a.",
+    "A'a, ba haka ba ne.",
+    "A'a, ban yi ba."
+   ]
+  },
+  "english": {
+   "yes": [
+    "Yes.",
+    "Yes, that is right.",
+    "Yes, I am."
+   ],
+   "no": [
+    "No.",
+    "No, it is not.",
+    "No, I am not."
+   ]
+  }
+ },
+ "script_about": "A second, independent source of text for Dagbani and Kusaal: the platform's own call script, whose committed translations (app/language/translations.json) were made by a different system from the one being measured. The five danger-sign questions, cut at the question mark, and five lines that name no sign. Unreviewed machine translation, so it is a check on the recogniser and the translation back, not a gold standard.",
+ "script": {
+  "signs": {
+   "danger_bleeding": "bleeding",
+   "danger_severe_headache": "severe_headache",
+   "danger_convulsions": "convulsions",
+   "danger_fever": "fever",
+   "danger_reduced_fetal_movement": "reduced_fetal_movement"
+  },
+  "negatives": [
+   "not_understood",
+   "reschedule",
+   "no_answer",
+   "nurse_connecting",
+   "escape_hint"
+  ]
+ }
+}

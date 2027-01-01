@@ -13,7 +13,7 @@ Built for the **UNICEF StartUp Lab · AI for Nurturing Care Hackathon 2026**. It
 
 > **Mabia** is the name of the language family spoken across most of Northern Ghana — Dagbani, Kusaal, Frafra and their siblings, where this started. It means *mother's child*, from **ma** (mother) and **bia** (child). The name stays; the reach is wider than the family.
 
-**Live** → [mabia-ai.vercel.app](https://mabia-ai.vercel.app) · sign in with `+233200000001` / `1234`
+**Live** → [mabia-ai.vercel.app](https://mabia-ai.vercel.app) · choose **Try the demo** on the first screen. No account is needed.
 
 ---
 
@@ -28,6 +28,8 @@ Open **Demo** and the whole service runs on four handsets you operate from the p
 - **Answer yes to a danger sign** and the worker's phone gets the alert. Nothing reaches the family or a driver until the worker confirms.
 - **Confirm**, and the family is texted and the nearest driver's phone rings. Press 2 to decline as that driver and the next one is rung; press 1 to accept and the facility is told she is coming.
 - The worker's handset also has the **USSD menu**, and the mother's can **flash the hotline**: a missed call that costs her nothing, which Mabia rings straight back.
+- **She can speak.** On a yes or no question the mother's phone has a **Speak** key, and from her home screen she can **leave a voice message** in her own words. Mabia writes down what she said, puts it into English for her health worker, and looks for danger signs in her own words and in the English. The worker sees which word was heard, gets the recording too, and decides. With no microphone, sample answers and sample messages in her language stand in. English is the exception for now: our English recogniser is not reliable through the service yet, so an English answer is pressed on the keypad and an English message reaches the worker as a recording.
+- **Play it for me** runs the whole story by itself, from the first ring to the outcome, and says in one line what each step is.
 
 None of this is a recording of the product. Each key press goes through the same call flow a real handset reaches, to the same records; only the telephone network is pretended, so showing all of it costs nothing. **Start again** puts the demo data back.
 
@@ -73,7 +75,7 @@ That is the whole setup. No Docker, no Postgres, no telephony account — SQLite
 - **Demo phones** → http://localhost:5173/demo
 
 ```bash
-./scripts/test.sh    # 495 backend, 15 frontend
+./scripts/test.sh    # 939 backend, 15 frontend
 ```
 
 ## Make it call a real phone
@@ -166,7 +168,7 @@ Translation and speech go through **Tɛkyerɛma**, our own Hugging Face Space (`
 | Gonja | — | — | — (human voice only) |
 | Twi, Ewe, Hausa | translate + speak | Twi, Ewe | — |
 
-The Space is opt-in (`TEKYEREMA_URL`), so a laptop or a test run never reaches out by accident. **Twi, Ewe and Hausa are now product languages** on the backend: they have catalogue rows, can be translated and spoken through the Space, and a caller with no audio yet hears spoken English as before. Hausa has no route at all without the Space, and says so rather than marking every line failed. The language pickers in the web app (enrolment, Settings, Language) now offer all of them. Speech *recognition* is available in the Space and is deliberately **not wired into calls** — it would send a caller's voice to another host, which is a consent decision before it is a plumbing one. It is wired in one place only: the "Try it" bench on the Language screen, where a signed-in worker can record a few seconds of their own voice to see what the service hears. That clip is sent to the Space and is not stored by Mabia.
+The Space is opt-in (`TEKYEREMA_URL`), so a laptop or a test run never reaches out by accident. **Twi, Ewe and Hausa are now product languages** on the backend: they have catalogue rows, can be translated and spoken through the Space, and a caller with no audio yet hears spoken English as before. Hausa has no route at all without the Space, and says so rather than marking every line failed. The language pickers in the web app (enrolment, Settings, Language) now offer all of them. Speech *recognition* is in the Space too, and it is deliberately **not wired into real calls**: it would send a caller's voice to another host, which is a consent decision before it is a plumbing one. It is wired in two places, and in both the voice belongs to the person at the screen. One is the "Try it" bench on the Language screen, where a signed-in worker records a few seconds of their own voice to see what the service hears. The other is the Demo page, where a visitor can answer a yes or no question aloud, or leave a voice message, on the mother's phone.
 
 A service being ours does not make its output right. A probe left an English word in a Twi sentence. Everything it returns goes through the same validation as Khaya's, and a speaker still has to read it before it is trusted with a patient.
 
@@ -229,7 +231,7 @@ That second one does not break *nothing dispatches before a human confirms*. Tha
 
 **The AI recommends; it never decides.** Every classification carries structured reason codes rendered in the worker's language, every escalation passes a named human, and every case is closed by a person. The engine is deterministic and auditable — the event log is shaped so models can be trained later, rather than claiming prediction without data.
 
-**Speech is an enhancement layer, not a dependency.** The keypad path is complete and standalone. TTS for Dagbani, Kusaal and Frafra rides on top, via Khaya where its quota allows and Meta's MMS locally where a model exists — which today is Kusaal and nothing else here. Gonja has neither, and was always going to need a human voice. Nothing has been trained or fine-tuned: narrowband augmentation to match 8 kHz telephone audio is the right next step and is not yet done. Recorded prompts drop into `backend/audio/<language>/` and are picked up automatically; anything missing falls back to spoken English so the flow is always testable.
+**Speech is an enhancement layer, not a dependency.** The keypad path is complete and stands alone. Speech rides on top of it. The voices, the recognisers and the translation model for Dagbani, Kusaal, Twi, Ewe and Hausa are models our team lead trained on Ghanaian speech and text, served by our own language service. [`docs/DATA_AND_MODELS.md`](docs/DATA_AND_MODELS.md) lists every one with its data and licence. Khaya and Meta's MMS stay behind them as fallbacks. Frafra and Gonja have no model, and need a human voice. None of the models has been tuned for 8 kHz telephone audio yet, and that is the next step before speech is trusted on a real line. Recorded prompts drop into `backend/audio/<language>/` and are picked up automatically; anything missing falls back to spoken English so the flow is always testable.
 
 ---
 
@@ -240,7 +242,8 @@ That second one does not break *nothing dispatches before a human confirms*. Tha
 | Frontend | React, Vite, PWA, IndexedDB |
 | Backend | Python, FastAPI, SQLAlchemy |
 | Database | SQLite locally, PostgreSQL in the cloud |
-| Intelligence | Deterministic rule engine; seasonal food model |
+| Intelligence | Rule engines for risk and nutrition that a worker can read and overrule; seasonal food model |
+| Language | Our own speech and translation models for Dagbani, Kusaal, Twi, Ewe and Hausa, served by the Tɛkyerɛma Space |
 | Communications | Africa's Talking Voice, SMS, USSD — or the built-in simulator |
 | Deploy | Render (API) + Vercel (web) |
 
@@ -254,11 +257,14 @@ backend/
     engines/nutrition.py   gap × region × month × affordability
     data/foods.py      the seasonal food table for Northern Ghana
     telephony/ivr.py   the call state machine
+    language/          translation, voices, and hearing a spoken answer
+    her_words.py       danger signs in her own words, from a table of words
+    understanding.py   danger signs in the English of what she said
     telephony/africastalking.py  |  telephony/simulator.py
     services.py        emergencies, dispatch, nurse cascade, no dead ends
     stage.py           what the Demo page shows: four handsets and one story
     api/               routes, incl. the voice and USSD webhooks
-  tests/               495 tests
+  tests/               939 tests
   audio/<language>/    recorded prompts, served publicly
   audio/_machine/      machine-made clips awaiting review; never committed
 frontend/src/pages/    Dashboard, Patients, Patient, Visits, Transport, Reports, Settings, Demo
@@ -307,6 +313,18 @@ version live:
 - A **slow answer from the language service cannot stall the app**: at most
   four requests to it run at once, each with a real time limit, and waiting
   for a clip never holds a database connection
+- A **spoken answer that is not plainly a yes or a no is never recorded** as
+  her answer. The phone says it did not understand, and she presses a key
+- A **danger sign heard in a voice message only raises an alert**. Her family
+  and the drivers hear nothing until a health worker has confirmed it
+- A **device cannot write a voice message** into a woman's record, and what a
+  message shows is text and nothing else
+- **Text that is not words is never shown as what she said.** A recogniser
+  that returns symbols or another script is refused
+- A **danger word she denies raises nothing**, and her health worker is still
+  shown the word and the "not" that was heard before it
+- A **recording is measured by what is in it**, not by what its header claims,
+  and on the public demo it is deleted after fifteen minutes
 - **Advice rotates through her gaps** rather than repeating one sentence for a year
 - **MDD-W is ten groups, the child indicator is eight**, and they never mix
 - The **catalogue covers every line the platform says**, so a new danger sign
@@ -332,11 +350,12 @@ written to be checkable.
 | Demo phones: the whole flow on four on-screen handsets, no telephony account | **Working** |
 | The text the closing line promises her (her next visit) | **Working** |
 | Outreach scheduler (run-due endpoint + daily cron) | **Working** |
-| Khaya translation: Dagbani, 72/88 lines | **Working**, shipped in the repo. 11 stale after the English was rewritten — kept and flagged, not deleted |
-| Khaya translation: Kusaal 18/88, Frafra 0/88 | **Blocked** — free-tier quota, replenishes mid-August |
-| Khaya translation: Gonja | **Not possible** — no model exists; Gonja is Guang, not Mabia |
+| Call wording in Dagbani | **Working.** 80 of the 90 lines are shipped in the repo. 9 of them are marked stale because the English was rewritten after they were translated; they are kept and flagged, not deleted |
+| Call wording in Kusaal | **Partly.** 18 of 90 lines are shipped in the repo. The rest are translated by our language service when a call first needs them, and wait for a speaker to approve them |
+| Call wording in Twi, Ewe and Hausa | **Partly.** Translated by our language service when a call first needs them. None has been approved by a speaker yet |
+| Call wording in Frafra and Gonja | **Not possible yet.** Our service has no model for either. Khaya can translate Frafra. Nothing translates Gonja, so it needs a person |
 | Local-language *audio* | **Partly.** Tɛkyerɛma now speaks Dagbani, Kusaal, Twi, Ewe and Hausa, on demand and for free, and the Demo page plays it. On a **real** call those clips stay held back until a worker has listened and approved each one on the Language screen; approved so far: Kusaal 17/45 core lines, Dagbani 2/45. Anything not yet approved plays English |
-| Speech recognition | **Bench only.** A worker can try it on their own voice on the Language screen. It is not used in calls: the keypad path is complete and stands alone |
+| Speech recognition | **Demo stage only.** On the demo phones she can answer a yes/no question aloud and leave a message in her own words. Whatever is heard goes to her health worker, and a danger sign heard in it waits for the worker to confirm. How well it hears is measured per language in [`docs/evaluation/voice-understanding.md`](docs/evaluation/voice-understanding.md). It is not used on real calls: the recogniser is a hosted service, and nothing a patient says on a real line is sent to one. Before spoken answers are used there, the recogniser has to run on the programme's own machine (`TEKYEREMA_URL` pointed at a self-hosted copy). The keypad path is complete and stands alone |
 | USSD worklist retrieval | Built; needs a live shared code to dial |
 | Predictive models, DHIMS2 integration | Roadmap, and deliberately so — see below |
 
@@ -366,7 +385,16 @@ share of the lines every call actually walks through, and the fix for it is
 either Khaya returning or a speaker sitting down with the recording list — which
 the app generates, in priority order, and can record into directly.
 
-**On the AI, plainly:** the triage and nutrition engines are deterministic rule
+**On the AI, plainly:** there are two kinds, and we keep them apart. Language
+is done by models: speech recognition, translation and voices for five
+Ghanaian languages, trained by our team lead on Ghanaian data. The first
+dataset we name is UGSpeechData from the University of Ghana, as released in
+WAXAL. [`docs/DATA_AND_MODELS.md`](docs/DATA_AND_MODELS.md) lists every
+dataset and model with its owner and licence, and
+[`docs/evaluation/`](docs/evaluation/) holds our own test of how well a spoken
+danger sign is understood, with the script that produced it.
+
+The triage and nutrition engines are deterministic rule
 engines, not models. That is a choice, not a gap. A rule that fires because a
 woman reported bleeding can be read, argued with and overruled by a health
 worker; a model trained on data that does not yet exist cannot. The event log is

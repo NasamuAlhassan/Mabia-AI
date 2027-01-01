@@ -37,6 +37,23 @@ function oneOfEach(workers) {
   return workers.filter(worker => !seen.has(worker.role) && seen.add(worker.role))
 }
 
+// A server that is still waking answers nothing, or a gateway error. It is
+// asked again after each of these waits before the page gives up on it.
+const ASK_AGAIN_AFTER = [2000, 4000, 8000, 12000]
+
+// Whether this site was the public demo the last time it answered. It lets a
+// returning visitor see "Try the demo" at once while the server wakes.
+const DEMO_SITE = 'mabia.demoSite'
+function wasDemo() {
+  try { return localStorage.getItem(DEMO_SITE) === '1' } catch { return false }
+}
+function rememberDemo(open) {
+  try {
+    if (open) localStorage.setItem(DEMO_SITE, '1')
+    else localStorage.removeItem(DEMO_SITE)
+  } catch { /* private mode: nothing to remember with */ }
+}
+
 export default function Login() {
   const navigate = useNavigate()
   const location = useLocation()
@@ -47,6 +64,8 @@ export default function Login() {
   const [busy, setBusy] = useState('')          // '', 'form', or a demo phone
   const [showPin, setShowPin] = useState(false)
   const [roster, setRoster] = useState(null)    // the public demo's workers
+  const [asking, setAsking] = useState(true)    // until the server has said which site this is
+  const [known] = useState(wasDemo)
   const [waking, setWaking] = useState(false)
   const [ownNumber, setOwnNumber] = useState(false)
   const expired = Boolean(location.state?.expired)
@@ -56,13 +75,38 @@ export default function Login() {
   // The hosted demo sleeps when nobody is using it, and the first request
   // after that takes most of a minute. Said out loud, that is a short wait;
   // unsaid, it is a sign-in button that appears to do nothing.
+  //
+  // Until the server has answered, the page does not know whether this is
+  // the public demo. It must not guess "sign in": a judge who opens the link
+  // while the server sleeps would be asked for a number and a PIN she was
+  // never given. So it waits, says it is waiting, and keeps the sign-in form
+  // one tap away for a worker who has one.
   useEffect(() => {
     let alive = true
     const slow = setTimeout(() => { if (alive) setWaking(true) }, 2500)
-    api('/api/demo/roster', { auth: false })
-      .then(found => { if (alive && found?.workers?.length) setRoster(found) })
-      .catch(() => {})                      // not the public demo, or no signal
-      .finally(() => { clearTimeout(slow); if (alive) setWaking(false) })
+    async function ask() {
+      for (let attempt = 0; ; attempt += 1) {
+        try {
+          const found = await api('/api/demo/roster', { auth: false })
+          if (!alive) return
+          const open = Boolean(found?.workers?.length)
+          if (open) setRoster(found)
+          rememberDemo(open)
+          break
+        } catch (err) {
+          if (!alive) return
+          // A 404 is an answer: this is not the public demo.
+          if (err?.status >= 400 && err?.status < 500) { rememberDemo(false); break }
+          if (attempt >= ASK_AGAIN_AFTER.length || navigator.onLine === false) break
+          await new Promise(resolve => setTimeout(resolve, ASK_AGAIN_AFTER[attempt]))
+          if (!alive) return
+        }
+      }
+      clearTimeout(slow)
+      setWaking(false)
+      setAsking(false)
+    }
+    ask()
     return () => { alive = false; clearTimeout(slow) }
   }, [])
 
@@ -92,6 +136,11 @@ export default function Login() {
 
   const demo = Boolean(roster)
   const lead = roster?.workers?.[0]
+  // A worker who has signed in here with her own number is shown the form at
+  // once: this is her programme's site, and the answer will say so.
+  const returning = Boolean(localStorage.getItem('mabia.lastPhone')) && !known
+  const pending = asking && !demo && !returning
+  const inviting = demo || (pending && known)
 
   return (
     <main className="auth on-wall">
@@ -116,13 +165,18 @@ export default function Login() {
         <div className="auth-box pane">
           <Brand className="brand-m" />
 
-          {demo ? (
+          {inviting ? (
             <>
               <h2>Try the demo</h2>
               <p className="muted mb-3">
                 No account needed. This is a practice caseload, and everything
                 on it is made up.
               </p>
+            </>
+          ) : pending ? (
+            <>
+              <h2>Opening Mabia</h2>
+              <p className="muted mb-3">One moment.</p>
             </>
           ) : (
             <>
@@ -145,7 +199,23 @@ export default function Login() {
               <span>
                 Waking the server. It sleeps when nobody is using it, and the
                 first visit takes up to a minute.
+                {pending && ' This page opens by itself when it is ready.'}
               </span>
+            </div>
+          )}
+
+          {pending && (
+            <div className="auth-demo">
+              {known && (
+                <button type="button" className="primary wide" disabled aria-busy="true">
+                  <span className="spin" /> Watch a call happen
+                </button>
+              )}
+              <button type="button" className="quiet small auth-own"
+                      aria-expanded={ownNumber}
+                      onClick={() => setOwnNumber(v => !v)}>
+                {ownNumber ? 'Hide the sign-in form' : 'Sign in with a number and PIN'}
+              </button>
             </div>
           )}
 
@@ -198,8 +268,8 @@ export default function Login() {
             </div>
           )}
 
-          {(!demo || ownNumber) && (
-            <form onSubmit={submit} className={demo ? 'auth-own-form' : ''}>
+          {((!demo && !pending) || ownNumber) && (
+            <form onSubmit={submit} className={demo || pending ? 'auth-own-form' : ''}>
               <div className="field">
                 <label htmlFor="phone">Phone number</label>
                 <input id="phone" type="tel" inputMode="tel" value={phone}
@@ -226,14 +296,14 @@ export default function Login() {
 
               {error && !demo && <div className="notice bad mb-2" role="alert">{error}</div>}
 
-              <button className={`${demo ? '' : 'primary '}wide mt-2`}
+              <button className={`${demo || pending ? '' : 'primary '}wide mt-2`}
                       disabled={Boolean(busy)} aria-busy={busy === 'form'}>
                 {busy === 'form' ? <span className="spin" /> : 'Sign in'}
               </button>
             </form>
           )}
 
-          {import.meta.env.DEV && !demo && (
+          {import.meta.env.DEV && !demo && !pending && (
             <div className="auth-dev tiny muted">
               <strong>This build only.</strong> Every demo worker uses PIN <code>1234</code>.<br />
               <code>020 000 0001</code> Fatima Abdulai, CHPS worker<br />

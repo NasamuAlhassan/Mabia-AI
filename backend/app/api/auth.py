@@ -10,6 +10,7 @@ from ..db import get_db
 from ..models import User
 from ..security import create_token, current_user, hash_pin, verify_pin
 from .. import phones
+from .. import settings_store as store
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -129,12 +130,17 @@ def login(body: LoginIn, request: Request, db: Session = Depends(get_db)):
     # A success clears the slate, so a worker who mistypes twice and then gets
     # it right is not carrying those attempts around for a quarter of an hour.
     _ATTEMPTS.pop(key, None)
-    return {"token": create_token(user.id, user.role), "user": _me(user)}
+    # Which database she has signed in to. Seeded workers keep their ids when
+    # the demo database is rebuilt, so the token and the user look the same
+    # before and after; this is what differs, and what tells the web app that
+    # the caseload it kept offline is from a database that is gone.
+    return {"token": create_token(user.id, user.role), "user": _me(user),
+            "epoch": store.epoch(db)}
 
 
 @router.get("/me")
-def me(user: User = Depends(current_user)):
-    return _me(user)
+def me(user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return {**_me(user), "epoch": store.epoch(db)}
 
 
 def _me(user: User):

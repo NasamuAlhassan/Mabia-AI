@@ -3,6 +3,8 @@
 'Nutrition gaps closed' is the uncommon one and the one worth watching: it
 measures whether guidance was actionable, not merely whether it was delivered.
 """
+import datetime as dt
+
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
@@ -20,18 +22,33 @@ router = APIRouter(prefix="/api/metrics", tags=["metrics"])
 def metrics(db: Session = Depends(get_db), user: User = Depends(current_user)):
     patients = db.query(Patient).filter(Patient.status == "active").count()
 
-    # Contacts we were actually allowed to make. A woman enrolled without
-    # consent, or already delivered, has scheduled contacts that may never be
-    # dialled -- counting them as calls we failed to complete understates the
-    # figure and blames the phone network for a consent gap.
-    NEVER_CALLABLE = ("no_consent", "not_due")
-    contacts = db.query(Contact).filter(
-        Contact.status.notin_(NEVER_CALLABLE)).count()
+    # Contacts that have come round, out of the ones we were allowed to make.
+    # A woman enrolled without consent, or already delivered, has scheduled
+    # contacts that may never be dialled -- counting them as calls we failed
+    # to complete understates the figure and blames the phone network for a
+    # consent gap. A contact from before she joined was never ours to make.
+    #
+    # And one that is not due yet is not a failure either. The denominator
+    # used to be every contact on every schedule, so a woman at twelve weeks
+    # put seven contacts nobody could have made into it, and a programme that
+    # had made every call it owed read as having completed a quarter of them.
+    # So: the ones made, the ones given up on after three calls, and the ones
+    # whose day has passed. One due today is still being rung.
+    today = dt.date.today()
     done = db.query(Contact).filter(Contact.status == "done").count()
+    missed = db.query(Contact).filter(Contact.status == "missed").count()
+    overdue = db.query(Contact).filter(Contact.status == "pending",
+                                       Contact.due_date < today).count()
+    contacts = done + missed + overdue
     not_permitted = db.query(Contact).filter(
         Contact.status == "no_consent").count()
-    reached = db.query(PatientState).filter(
-        PatientState.last_contact_at.isnot(None)).count()
+    # Of the women counted in `patients`. Without the join, a woman who had
+    # delivered still counted as reached and no longer counted as enrolled,
+    # and the rate could pass a hundred.
+    reached = (db.query(PatientState)
+                 .join(Patient, Patient.id == PatientState.patient_id)
+                 .filter(Patient.status == "active",
+                         PatientState.last_contact_at.isnot(None)).count())
 
     emergencies = db.query(Emergency).count()
     closed = db.query(Emergency).filter(Emergency.status == "closed").count()
@@ -67,9 +84,19 @@ def metrics(db: Session = Depends(get_db), user: User = Depends(current_user)):
     detected = db.query(Emergency).count()
     validated = db.query(Emergency).filter(
         Emergency.validated_at.isnot(None)).count()
-    accepted = db.query(Dispatch).filter(Dispatch.status == "accepted").count()
+    # Emergencies a driver agreed to come for, not acceptances. The bars are
+    # emergencies, and one that is dispatched a second time after the first
+    # driver broke down has still only got this far once.
+    accepted = (db.query(Dispatch.emergency_id)
+                  .filter(Dispatch.status == "accepted").distinct().count())
     arrived = db.query(Emergency).filter(Emergency.arrived_at.isnot(None)).count()
-    recorded = db.query(Emergency).filter(Emergency.outcome.isnot(None)).count()
+    # What happened to her, written down by a health worker. A false alarm
+    # dismissed before anyone confirmed it is stored with the outcome
+    # "cancelled", and counting that here put a case that never passed the
+    # second step on the last one.
+    recorded = db.query(Emergency).filter(
+        Emergency.outcome.isnot(None),
+        Emergency.status != "cancelled").count()
 
     funnel = [
         {"stage": "Danger sign detected", "count": detected, "delay": 1},
@@ -99,28 +126,37 @@ def metrics(db: Session = Depends(get_db), user: User = Depends(current_user)):
         "care_received_rate": _pct(care_received, emergencies),
         "counts": {"emergencies": emergencies, "closed": closed,
                    "contacts": contacts, "contacts_done": done,
+                   "contacts_missed": missed, "contacts_overdue": overdue,
                    "gaps_measured": gaps_measured, "gaps_closed": gaps_closed},
     }
 
 
 def _gap_closure(db: Session):
-    """Did a group missing at one contact come back at the next?"""
+    """Did a group missing at one contact come back at the next?
+
+    Asked only of what both recalls can answer. A group that was missing and
+    then never asked about -- the second call dropped at question three --
+    has not stayed missing; nobody knows. And a woman's recall is never set
+    beside her child's: the two instruments name their groups differently, so
+    a gap in one can never be seen to close in the other.
+    """
     rows = (db.query(Event)
               .filter(Event.event_type == "diet_recall")
               .order_by(Event.patient_id, Event.occurred_at).all())
-    by_patient = {}
+    by_subject = {}
     for event in rows:
-        by_patient.setdefault(event.patient_id, []).append(event)
+        instrument = (event.payload or {}).get("instrument")
+        by_subject.setdefault((event.patient_id, instrument), []).append(event)
 
     measured = closed = 0
-    for recalls in by_patient.values():
+    for recalls in by_subject.values():
         for earlier, later in zip(recalls, recalls[1:]):
-            missing = set((earlier.payload or {}).get("missing", []))
-            present_now = set((later.payload or {}).get("present", []))
-            if not missing:
-                continue
-            measured += len(missing)
-            closed += len(missing & present_now)
+            missing = set((earlier.payload or {}).get("missing") or [])
+            present_now = set((later.payload or {}).get("present") or [])
+            still_missing = set((later.payload or {}).get("missing") or [])
+            answered = missing & (present_now | still_missing)
+            measured += len(answered)
+            closed += len(answered & present_now)
     return closed, measured
 
 

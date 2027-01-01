@@ -9,7 +9,8 @@ What it serves, checked against the live Space rather than assumed:
 
   translate  eng <-> twi ewe hau kus dag      NLLB-600M fine-tune
   tts        twi ewe hau kus dag eng          VITS voices (Dagbani: female only)
-  asr        twi ewe hau kus dag eng          the Voice bench only -- see below
+  asr        twi ewe hau kus dag eng          the Voice bench and the demo
+                                              stage only -- see below
 
 Not covered: Frafra (Gurune) and Gonja. Those stay on Khaya and on a human
 voice, exactly as before.
@@ -27,11 +28,24 @@ shared service by accident, and "unset" must keep meaning "behaves as it did".
 **What is sent.** Only catalogue text -- the fixed sentences the platform says.
 Never a patient's name, number or answers.
 
-**Speech recognition is never used on a call.** That would mean sending a
-caller's voice to a third-party host, which is a consent and data-protection
+**Speech recognition is never used on a real call.** That would mean sending
+a caller's voice to a third-party host, which is a consent and data-protection
 decision and not a plumbing one. The keypad path stands alone without it.
-asr() exists for one thing: a signed-in worker trying the service on the Voice
-screen with her own voice, which is hers to send.
+asr() and to_english() exist for two things, and in both the voice belongs to
+the person who pressed the button: a signed-in worker trying the service on
+the Voice screen, and the demo stage, where the "woman" speaking into an
+on-screen phone is the presenter. The stage's spoken answers and voice reports
+(api/simulator.py) refuse to run unless the telephony provider is the
+simulator, so no route exists by which a telephone call reaches this host.
+And once a call or a text has left a database through a real provider, both
+of those refuse too unless the operator has said the service runs on the
+programme's own machine (TEKYEREMA_SELF_HOSTED=1): see self_hosted() below.
+
+Before spoken answers are used on real calls, the recogniser has to run on
+the programme's own machine: TEKYEREMA_URL pointed at a self-hosted copy of
+the Space, inside the same walls as the patient records. Pointing a real
+deployment at the shared hosted Space would send patients' voices to a third
+party, and nothing in this file should ever make that the easy thing to do.
 
 **Two patiences.** A batch job preparing a hundred lines can wait three
 minutes for a Space that is waking up. A person who has just pressed a button
@@ -103,9 +117,50 @@ BUSY_MESSAGE = BUSY + " with other requests. Try again in a few seconds."
 
 _SLOTS = threading.BoundedSemaphore(MAX_CONCURRENT)
 
+# On the public demo anyone can sign in, and the Space is a free one that
+# everything of ours shares. The limits on each route (limits.py) bound what
+# one visitor can ask; this is the ceiling over all of them together, so that
+# no number of visitors, and no route somebody forgot to limit, can spend the
+# whole service on one demo. Off everywhere else: a programme's own batch of
+# lines, and the evaluation script, are not a crowd.
+PUBLIC_DEMO_HOURLY_CEILING = 1500
+OVER_CEILING = BUSY + (": this demo has used its share of it for the hour. "
+                       "The keypad still works. Try speech again later.")
+_HOUR = 60 * 60
+_RECENT_CALLS: list = []
+_RECENT_GUARD = threading.Lock()
+
+
+def hourly_ceiling() -> int:
+    """How many exchanges an hour this process may have, or 0 for no limit."""
+    raw = os.getenv("TEKYEREMA_HOURLY_CEILING", "").strip()
+    if raw:
+        try:
+            return max(0, int(raw))
+        except ValueError:
+            pass
+    from ..config import public_demo
+    return PUBLIC_DEMO_HOURLY_CEILING if public_demo() else 0
+
+
+def _count_one() -> bool:
+    """Count an exchange against the hour. False when the hour is spent."""
+    ceiling = hourly_ceiling()
+    if not ceiling:
+        return True
+    now = time.monotonic()
+    with _RECENT_GUARD:
+        while _RECENT_CALLS and now - _RECENT_CALLS[0] >= _HOUR:
+            _RECENT_CALLS.pop(0)
+        if len(_RECENT_CALLS) >= ceiling:
+            return False
+        _RECENT_CALLS.append(now)
+        return True
+
 
 class _NoSlot(Exception):
-    """Every place at the Space is taken, and this caller cannot wait."""
+    """Every place at the Space is taken and this caller cannot wait, or the
+    hour's share is spent. The message says which."""
 
 
 def is_busy(error: Optional[str]) -> bool:
@@ -125,6 +180,8 @@ def _waiting_at_a_screen(timeout: Optional[float]) -> bool:
 @contextmanager
 def _slot(timeout: Optional[float]):
     """One of the few places at the Space, for one exchange."""
+    if not _count_one():
+        raise _NoSlot(OVER_CEILING)
     if _waiting_at_a_screen(timeout):
         taken = _SLOTS.acquire(timeout=BUSY_WAIT)
     else:
@@ -146,6 +203,65 @@ def configured() -> bool:
 
 
 def supports(language: str) -> bool:
+    return language in TK_CODE
+
+
+# The service's English voice is our own model, like its other voices, and
+# Mabia uses it. A deployment that would rather not can switch it off with
+# TEKYEREMA_ENGLISH_VOICE=0. English is not silent without it: a real call is
+# read by the phone network's own English voice, and the demo phones use the
+# browser's.
+ENGLISH_VOICE_OFF = (
+    "The English voice of the language service is switched off for this "
+    "deployment (TEKYEREMA_ENGLISH_VOICE=0). English is read by the phone "
+    "network's own voice instead.")
+
+
+def self_hosted() -> bool:
+    """Whether the operator has said that TEKYEREMA_URL points at a copy of
+    the service on the programme's own machine. Nothing checks the address:
+    it is a statement by whoever runs the deployment, and it is what allows
+    speech to be recognised where there are real people's records."""
+    return os.getenv("TEKYEREMA_SELF_HOSTED", "").strip().lower() in (
+        "1", "true", "yes", "on")
+
+
+def english_voice_allowed() -> bool:
+    """On unless the deployment says no."""
+    return os.getenv("TEKYEREMA_ENGLISH_VOICE", "").strip().lower() not in (
+        "0", "false", "no", "off")
+
+
+def has_voice(language: str) -> bool:
+    """Whether Mabia will ask the service to speak this language."""
+    if language == "english":
+        return english_voice_allowed()
+    return language in TK_CODE
+
+
+# The service's English recogniser does not yet write down what was said. In
+# our evaluation it returned something else for every one of 58 English
+# clips, and a plain "I am bleeding" still comes back as a single bracket. So
+# Mabia does not listen in English: an English answer is pressed on the
+# keypad, and an English voice message reaches her worker as a recording with
+# no words beside it. TEKYEREMA_ENGLISH_HEARING=1 turns listening on once the
+# recogniser is fixed. The Language screen still sends English to it, so
+# whoever is fixing it can see what it returns.
+ENGLISH_HEARING_OFF = (
+    "The language service does not write down English reliably yet, so this "
+    "recording was not put into words.")
+
+
+def english_hearing_allowed() -> bool:
+    return os.getenv("TEKYEREMA_ENGLISH_HEARING", "").strip().lower() in (
+        "1", "true", "yes", "on")
+
+
+def hears(language: str) -> bool:
+    """Whether Mabia will ask the service to write down speech in this
+    language."""
+    if language == "english":
+        return english_hearing_allowed()
     return language in TK_CODE
 
 
@@ -305,8 +421,8 @@ def _call(name: str, data: list, timeout: Optional[float] = None):
     try:
         with _slot(timeout):
             return _exchange(name, data, time.monotonic() + budget, budget)
-    except _NoSlot:
-        return False, BUSY_MESSAGE
+    except _NoSlot as full:
+        return False, str(full) or BUSY_MESSAGE
 
 
 def health() -> dict:
@@ -368,13 +484,62 @@ def translate(text: str, language: str,
     return LanguageResult(True, text=out.strip(), provider="tekyerema")
 
 
+def to_english(text: str, language: str,
+               timeout: Optional[float] = None) -> LanguageResult:
+    """A Ghanaian language into English: the other direction of translate().
+
+    For reading back what was heard -- a worker's own voice on the bench, the
+    presenter's on the demo stage. The same rule as asr() applies, because
+    what is sent here is the words somebody spoke: nothing a patient says on a
+    real call comes this way. See the note at the top of this file.
+    """
+    code = TK_CODE.get(language)
+    if code is None:
+        return LanguageResult(False, provider="tekyerema",
+                              error="Tekyerema has no model for {}.".format(language))
+    if code == "eng":
+        return LanguageResult(True, text=text, provider="source")
+    if not configured():
+        return LanguageResult(False, provider="tekyerema",
+                              error="No TEKYEREMA_URL set.")
+    if not (text or "").strip():
+        return LanguageResult(False, provider="tekyerema",
+                              error="There were no words to translate.")
+    if len(text) > MAX_TEXT_CHARS:
+        return LanguageResult(False, provider="tekyerema",
+                              error="Text is too long to translate in one call.")
+
+    ok, payload = _call("translate", [text, code, "eng"], timeout)
+    if not ok:
+        return LanguageResult(False, provider="tekyerema", error=payload)
+    try:
+        body = payload[0]
+        result = json.loads(body) if isinstance(body, str) else body
+        out = (result or {}).get("translation")
+        covered = (result or {}).get("covered", True)
+    except Exception:
+        return LanguageResult(False, provider="tekyerema",
+                              error="Tekyerema returned a body we could not read.")
+    if not covered:
+        return LanguageResult(False, provider="tekyerema",
+                              error="Tekyerema does not cover {}->eng.".format(code))
+    if not isinstance(out, str) or not out.strip():
+        return LanguageResult(False, provider="tekyerema",
+                              error="Tekyerema returned an empty translation.")
+    return LanguageResult(True, text=out.strip(), provider="tekyerema")
+
+
 def synthesise(text: str, language: str,
                timeout: Optional[float] = None) -> LanguageResult:
-    """Text into speech, as WAV bytes. English is a language here too."""
+    """Text into speech, as WAV bytes. The English voice can be switched off
+    for a deployment: see ENGLISH_VOICE_OFF."""
     code = TK_CODE.get(language)
     if code is None:
         return LanguageResult(False, provider="tekyerema",
                               error="Tekyerema has no voice for {}.".format(language))
+    if not has_voice(language):
+        return LanguageResult(False, provider="tekyerema",
+                              error=ENGLISH_VOICE_OFF)
     if not configured():
         return LanguageResult(False, provider="tekyerema",
                               error="No TEKYEREMA_URL set.")
@@ -388,8 +553,9 @@ def synthesise(text: str, language: str,
     try:
         with _slot(timeout):
             return _clip(text, code, time.monotonic() + budget, budget)
-    except _NoSlot:
-        return LanguageResult(False, provider="tekyerema", error=BUSY_MESSAGE)
+    except _NoSlot as full:
+        return LanguageResult(False, provider="tekyerema",
+                              error=str(full) or BUSY_MESSAGE)
 
 
 def _clip(text: str, code: str, deadline: float, budget: float) -> LanguageResult:
@@ -433,8 +599,9 @@ def asr(audio: bytes, language: str,
         timeout: Optional[float] = None) -> LanguageResult:
     """Speech into text. WAV in, the words out.
 
-    For the Voice bench, where a worker tries the service with her own voice.
-    Nothing on a call comes here -- see the note at the top of this file.
+    For the Voice bench, where a worker tries the service with her own voice,
+    and for the demo stage, where the voice is the presenter's. Nothing on a
+    real call comes here -- see the note at the top of this file.
     """
     code = TK_CODE.get(language)
     if code is None:

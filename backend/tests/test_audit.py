@@ -532,7 +532,9 @@ def test_lists_show_only_patients_in_reach(client, auth, outsider, path, key):
         rows = body if key is None else body[key]
         return {row["name"] for row in rows}
 
-    assert "Amina Fuseini" in names(auth)
+    # Hawa is on all four: she is on the caseload, and her week-36 contact
+    # falls due on the day the demo is seeded.
+    assert "Hawa Sulemana" in names(auth)
     assert names(outsider) == set()
 
 
@@ -571,7 +573,12 @@ def test_nutrition_assess_refuses_a_patient_out_of_reach(client, db, outsider):
 def test_the_drivers_location_route_is_scoped_like_its_twin(client, db, auth, outsider):
     """AUTH-9: /api/emergencies/dispatches/{id}/location was scoped and
     /api/drivers/dispatches/{id}/location was not."""
-    emergency = db.query(Emergency).first()
+    # One that is still open. The seed also holds the emergencies of the last
+    # four months, and a driver's whereabouts cannot be logged on a case that
+    # is over.
+    emergency = (db.query(Emergency)
+                   .filter(Emergency.status != "closed")
+                   .order_by(Emergency.created_at.desc()).first())
     dispatch = Dispatch(emergency_id=emergency.id, position=1, status="offered",
                         driver_id=db.query(Driver).first().id)
     db.add(dispatch)

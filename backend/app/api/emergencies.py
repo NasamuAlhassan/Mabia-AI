@@ -212,9 +212,36 @@ def _payer(db: Session, patient_id: str):
                     "No NHIS number recorded — she may be asked to pay cash."}
 
 
+def voice_of(db: Session, emergency: Emergency) -> dict:
+    """What she said aloud, when this emergency came from a spoken message.
+
+    A keypad emergency rests on a key she pressed. This one rests on what a
+    recogniser wrote and a rule matched, so the worker asked to confirm it is
+    shown all of it -- her words, the English, the phrase that matched -- and
+    given the recording, which is the only part that is certainly hers.
+
+    `voice` is the latest such message, or None; `voice_reports` is all of
+    them, newest first, for a case she spoke about more than once.
+    """
+    from .. import voice_reports
+
+    reports = voice_reports.for_emergency(db, emergency)
+    return {"voice": reports[0] if reports else None,
+            "voice_reports": reports}
+
+
+def spoken_messages(db: Session, patient_id: str) -> list:
+    """Every message she has left in her own words, newest first: the ones
+    that raised an emergency and the ones in which nothing was recognised."""
+    from .. import voice_reports
+
+    return voice_reports.for_patient(db, patient_id)
+
+
 def _view(db: Session, emergency: Emergency):
     patient = db.get(Patient, emergency.patient_id)
     return {
+        **voice_of(db, emergency),
         "id": emergency.id, "status": emergency.status,
         "reasons": emergency.reason_codes or [], "source": emergency.source,
         "created_at": emergency.created_at,

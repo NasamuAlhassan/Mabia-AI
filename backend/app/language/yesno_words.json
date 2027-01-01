@@ -1,0 +1,313 @@
+{
+  "about": "The words taken as 'yes' and 'no' when a woman answers aloud on the demo stage. Data, not code, so that a speaker of the language can correct it without reading Python. See yesno.py for how it is used, and docs/evaluation/voice-understanding.md for how well it does.",
+  "how_it_was_made": "Nothing here was written down from memory alone. Each word came from the language service itself, asked on 2027-01-01: how it translates 'Yes' and 'No' into the language, what it says a candidate word means in English, and how its own recogniser writes the word when its own voice says it. Candidates that failed one of those checks are listed under not_included with the reason.",
+  "reviewed_means": "false until a speaker of the language has read the list and signed it off here. Until then every word in it is a candidate the service agrees with, not a fact.",
+  "whole_only_means": "The word counts only when it is everything she said. Used for English words that are also ordinary words of the language.",
+  "languages": {
+    "english": {
+      "reviewed": true,
+      "reviewed_by": "English; accepted in every language",
+      "yes": [
+        {
+          "word": "yes",
+          "from": "English"
+        },
+        {
+          "word": "yeah",
+          "from": "English"
+        },
+        {
+          "word": "yep",
+          "from": "English"
+        }
+      ],
+      "no": [
+        {
+          "word": "no",
+          "from": "English"
+        },
+        {
+          "word": "nope",
+          "from": "English"
+        }
+      ],
+      "not_included": [
+        {
+          "word": "ok / okay",
+          "why": "Agreement to go on, not an answer to 'are you bleeding?'."
+        },
+        {
+          "word": "not",
+          "why": "Part of a sentence, and the sentence can mean either."
+        }
+      ],
+      "sample": {
+        "yes": "Yes, that is right.",
+        "no": "No, it is not."
+      },
+      "sample_heard": [
+        "yes",
+        "no"
+      ],
+      "sample_note": "The recogniser wrote 'And' for the machine voice's 'Yes.' and 'I hit it.' for 'Yes, it is.'; it heard these two sentences word for word.",
+      "not_an_answer_when_followed_by": {
+        "no": [
+          "problem",
+          "problems",
+          "wahala",
+          "worries",
+          "doubt"
+        ]
+      },
+      "not_an_answer_why": "'No problem' and 'no wahala' agree; they do not refuse. Said at the start of an answer they are taken as neither."
+    },
+    "twi": {
+      "reviewed": false,
+      "reviewed_by": null,
+      "yes": [
+        {
+          "word": "aane",
+          "from": "The service translates 'Yes' as 'Aane' and reads 'aane' back as 'Yes'."
+        },
+        {
+          "word": "ane",
+          "from": "How the recogniser writes 'aane' when the service's own voice says it. The service reads 'ane' alone back as 'I don't know', so this rests on the recogniser's spelling only."
+        },
+        {
+          "word": "yiw",
+          "from": "The service reads 'yiw' back as 'Yes'. Its recogniser wrote 'ye' for it, so it is unlikely to be heard."
+        }
+      ],
+      "no": [
+        {
+          "word": "daabi",
+          "from": "The service reads 'daabi' back as 'No'; the recogniser writes both 'Dabi' and 'Daabi' this way."
+        },
+        {
+          "word": "dabi",
+          "from": "The service translates 'No' as 'Dabi' and reads it back as 'No'."
+        }
+      ],
+      "english_whole_only": [
+        "no"
+      ],
+      "english_whole_only_why": "'no' is an everyday Twi word (the service's own Twi for 'Yes, I am' is 'Aane, me ne no'), so in a Twi call English 'no' counts only when it is all she said.",
+      "not_included": [
+        {
+          "word": "ye",
+          "why": "How the recogniser wrote 'Yiw'. Also an ordinary Twi word; the service reads it back as 'It's good'."
+        },
+        {
+          "word": "yoo",
+          "why": "The service reads it back as 'Okay', which is agreement and not an answer."
+        }
+      ],
+      "sample": {
+        "yes": "Aane.",
+        "no": "Daabi."
+      },
+      "sample_heard": [
+        "yes",
+        "no"
+      ],
+      "sample_note": "Heard as 'ane' and 'daabi' by the service's recogniser, both of which are in the table."
+    },
+    "ewe": {
+      "reviewed": false,
+      "reviewed_by": null,
+      "yes": [],
+      "no": [
+        {
+          "word": "ao",
+          "from": "The service translates 'No' as 'Ao' and reads it back as 'No'. Its recogniser returned nothing at all for 'Ao' said alone."
+        }
+      ],
+      "not_included": [
+        {
+          "word": "ɛ̃ / ẽ",
+          "why": "The service's own word for yes ('Yes' -> 'Ɛ̃', and it reads 'ɛ̃' and 'ẽ' back as 'yes'). One letter once the tone mark is gone, so never taken: see one_letter_rule."
+        },
+        {
+          "word": "e",
+          "why": "How the recogniser writes 'Ɛ̃'. It also wrote 'e' for 'Ao', which is no."
+        },
+        {
+          "word": "ee",
+          "why": "The service reads it back as 'oh'."
+        },
+        {
+          "word": "oo",
+          "why": "The service reads it back as 'oh'."
+        },
+        {
+          "word": "awo",
+          "why": "How the recogniser wrote 'Ao' inside a sentence, but the service reads 'awo' back as 'birth'."
+        },
+        {
+          "word": "eye",
+          "why": "How the recogniser wrote 'Ɛ̃,' at the start of a sentence, but the service reads 'eye' back as 'and'."
+        }
+      ],
+      "warning": "The Ewe for yes is one nasal vowel, 'ɛ̃'. The recogniser writes it as 'e' -- and wrote 'e' for 'Ao' (no) as well. So a spoken yes in Ewe is never taken; she presses 1. A spoken 'ao' is taken as no when the recogniser writes it, which it did not do for the service's own voice.",
+      "sample": {
+        "no": "Ao, menye fifia o."
+      },
+      "sample_heard": [
+        "no"
+      ],
+      "sample_note": "'No, not now.' Heard as 'ao menye fifia o'. There is no sample yes: the Ewe yes is one letter to the recogniser, and is never acted on."
+    },
+    "hausa": {
+      "reviewed": false,
+      "reviewed_by": null,
+      "yes": [
+        {
+          "word": "ee",
+          "from": "The service reads 'ee' back as 'yes'."
+        },
+        {
+          "word": "eh",
+          "from": "The service reads 'eh' back as 'Yes'. Its recogniser wrote 's' for it."
+        },
+        {
+          "word": "na'am",
+          "from": "The service reads 'na'am' back as 'yes'. Its recogniser wrote 'na'a' for it, which the service reads back as 'No' -- the reason a translation alone is never allowed to decide."
+        },
+        {
+          "word": "haka ne",
+          "from": "The service translates 'Yes.' as 'Haka ne.' and its recogniser hears it correctly. It reads back as 'That's how it is'."
+        }
+      ],
+      "no": [
+        {
+          "word": "a'a",
+          "from": "The service translates 'No' as 'A'a' and reads it back as 'no'. Its recogniser returned nothing for 'A'a' said alone, and 'aa' for it said twice."
+        }
+      ],
+      "not_included": [
+        {
+          "word": "e",
+          "why": "The service translates 'Yes' as 'E'. One letter, so never taken: see one_letter_rule. The recogniser returned nothing for it, or 'i'."
+        },
+        {
+          "word": "i",
+          "why": "The service reads 'i' back as 'i'; nothing from the service says it means yes."
+        },
+        {
+          "word": "na'a",
+          "why": "The recogniser's spelling of 'Na'am' (yes), which the service reads back as 'No'. Ambiguous by the service's own account."
+        },
+        {
+          "word": "babu",
+          "why": "The service reads it back as 'none', which is not an answer."
+        }
+      ],
+      "sample": {
+        "yes": "Haka ne.",
+        "no": "A'a, ba haka ba ne."
+      },
+      "sample_heard": [
+        "yes",
+        "no"
+      ],
+      "sample_note": "Heard as 'haka ne' and 'a'a ba ka bani'. 'Na'am' and 'Ee' said by the machine voice were not heard as written."
+    },
+    "kusaal": {
+      "reviewed": false,
+      "reviewed_by": null,
+      "yes": [
+        {
+          "word": "ɛɛn",
+          "from": "The service reads 'ɛɛn' back as 'yes' and 'ɛɛn, m mɔr' as 'yes, I have'."
+        },
+        {
+          "word": "ɛɛ",
+          "from": "The recorded prompts say '1 tis ɛɛ' for 'press 1 for yes', and the service reads 'ɛɛ' back as 'yes'."
+        }
+      ],
+      "no": [
+        {
+          "word": "ayei",
+          "from": "The service reads 'ayei' back as 'no' and 'ayei, m ka'' as 'no, I am not'."
+        },
+        {
+          "word": "aayi",
+          "from": "The service reads 'aayi' back as 'not'."
+        }
+      ],
+      "warning": "The service translates BOTH 'Yes' and 'No' into Kusaal as 'Ayei', which by its own reading means no. And its recogniser did not write any of these four words correctly when its own voice said them (it wrote 'ke', 'a', 'yɛɛt' and 'ayi'). So a spoken yes or no in Kusaal is not expected to be understood yet; the keypad is.",
+      "not_included": [
+        {
+          "word": "anaasi",
+          "why": "The recorded prompts say '2 nɛ anaasi' for '2 for no'. The service reads 'anaasi' as the number four: the translation took 'for' as 'four'. The prompt wording itself needs a speaker's correction."
+        },
+        {
+          "word": "ke / a / yɛɛt / ayi",
+          "why": "How the recogniser wrote the four words above. Each is an ordinary word meaning something else ('to be', 'to say', 'two')."
+        },
+        {
+          "word": "yee",
+          "why": "The service used it for both 'yes' and 'no' in 'Say yes or no'."
+        }
+      ],
+      "sample": {
+        "yes": "Ɛɛn.",
+        "no": "Ayei."
+      },
+      "sample_heard": [],
+      "sample_note": "No wording was found that the service's recogniser hears correctly from its own voice: 'Ɛɛn' came back as 'ke' and 'Ayei' as 'yɛɛt'. On the stage these samples are expected to come back as not understood."
+    },
+    "dagbani": {
+      "reviewed": false,
+      "reviewed_by": null,
+      "yes": [
+        {
+          "word": "iin",
+          "from": "The service reads 'Iin.' back as 'Yes.' and 'iin, m mali' as 'Yes, I have.'"
+        },
+        {
+          "word": "ɛɛn",
+          "from": "The service translates 'She said yes' as 'O daa yɛl ye ɛɛn' and reads 'ɛɛn' back as 'yes'."
+        },
+        {
+          "word": "eei",
+          "from": "The service reads 'eei' back as 'yes'."
+        }
+      ],
+      "no": [
+        {
+          "word": "aayi",
+          "from": "The service reads 'aayi' back as 'No' and 'aayi, m ka' as 'No, I don't.'"
+        },
+        {
+          "word": "ayei",
+          "from": "The service translates 'No' as 'Ayei' and reads 'ayei' back as 'no'."
+        }
+      ],
+      "warning": "The service translates BOTH 'Yes' and 'No' into Dagbani as 'Ayei'. Its recogniser wrote 'ayi' for 'Ayei' and 'aa yi' for 'Aayi', and 'ayi' is the number two by the service's own reading; it wrote 'yila' and 'kalo' for 'Iin' and 'Ii'. So a spoken yes or no in Dagbani is not expected to be understood yet; the keypad is.",
+      "not_included": [
+        {
+          "word": "ayi",
+          "why": "How the recogniser wrote 'Ayei'. The service reads it back as 'two', and a woman asked to press 1 or 2 may well say 'two'."
+        },
+        {
+          "word": "ii",
+          "why": "The service reads it back as 'ii'; nothing from the service says it means yes."
+        },
+        {
+          "word": "ni o sani / anahi",
+          "why": "The recorded prompts say 'Kpɛm' 1 ni o sani, 2 zuɣu anahi' for 'press 1 for yes, 2 for no'. The service reads 'anahi' as the number four: the translation took 'for' as 'four'. The prompt wording itself needs a speaker's correction."
+        }
+      ],
+      "sample": {
+        "yes": "Iin.",
+        "no": "Aayi."
+      },
+      "sample_heard": [],
+      "sample_note": "No wording was found that the service's recogniser hears correctly from its own voice: 'Iin' came back as 'yila' and 'Aayi' as 'aa yi' or 'ayi' (two). On the stage these samples are expected to come back as not understood."
+    }
+  },
+  "one_letter_rule": "A word of one letter is never taken as an answer, and the code refuses one even if it is listed. The recogniser writes a single letter for almost any short sound.",
+  "sample_means": "What the machine voice says when the demo stage is asked for a sample yes or no (a hall with no microphone). Where the probe found a wording the service's own recogniser hears correctly, that wording is named here; otherwise the first word on the list is said, and the stage shows whatever really comes back.",
+  "sample_heard_means": "Which sample answers the service's own recogniser was seen to hear correctly when its own voice said them (see each sample_note). The demo stage offers a sample only where it is listed here, and a story that plays itself only answers aloud where it is. A language with none is not hidden: her own voice can still be tried, and the keypad always works."
+}

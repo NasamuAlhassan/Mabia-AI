@@ -602,7 +602,7 @@ def translator_for(language: str) -> str:
 
 def speaker_for(language: str) -> str:
     """The service that would speak this language right now, by name."""
-    if tekyerema.configured() and tekyerema.supports(language):
+    if tekyerema.configured() and tekyerema.has_voice(language):
         return "tekyerema"
     if khaya.configured() and khaya.KHAYA_CODE.get(language):
         return "khaya"
@@ -641,7 +641,7 @@ def providers_for(language: str) -> List[str]:
     recording always outranks all of them and is never overwritten.
     """
     routes = []
-    if tekyerema.configured() and tekyerema.supports(language):
+    if tekyerema.configured() and tekyerema.has_voice(language):
         routes.append("tekyerema")
     if khaya.KHAYA_CODE.get(language):
         routes.append("khaya")
@@ -831,6 +831,11 @@ def speak_text(text: str, language: str,
     behind it is true and is not the thing to fix.
     """
     first_error = None
+    if (language == "english" and tekyerema.configured()
+            and not tekyerema.has_voice(language)):
+        # Our own service is passed over for English on purpose. If nothing
+        # behind it can speak either, that is the reason worth reading.
+        first_error = tekyerema.ENGLISH_VOICE_OFF
     for route in providers_for(language):
         if route == "tekyerema":
             result = (tekyerema.synthesise(text, language, timeout=timeout)

@@ -14,7 +14,8 @@ from ..models import Child, Emergency, Event, Patient, PatientState, User
 from ..security import current_user
 from .. import phones
 from ..security import patient_in_reach, reach_clause
-from .emergencies import dispatch_rows, remaining_queue
+from .emergencies import (dispatch_rows, remaining_queue, spoken_messages,
+                          voice_of)
 from .worklist import weeks_pregnant
 
 router = APIRouter(prefix="/api/patients", tags=["patients"])
@@ -194,8 +195,14 @@ def detail(patient_id: str, db: Session = Depends(get_db),
                          "alert_error": em.alert_error,
                          "validated_at": em.validated_at,
                          "dispatches": dispatch_rows(em),
-                         "queue_remaining": remaining_queue(db, em, patient)}
+                         "queue_remaining": remaining_queue(db, em, patient),
+                         # What she said aloud, if this case came from a
+                         # spoken message: see emergencies.voice_of.
+                         **voice_of(db, em)}
                         for em in emergencies],
+        # Every message she left in her own words on the demo stage, with or
+        # without a danger sign in it. Each is also in `events` above.
+        "voice_reports": spoken_messages(db, patient_id),
     }
 
 

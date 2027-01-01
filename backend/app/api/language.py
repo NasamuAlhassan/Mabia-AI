@@ -4,14 +4,16 @@ import threading
 from typing import Optional
 
 from fastapi import (APIRouter, Depends, File, Form, HTTPException, Query,
+                     Request,
                      Response, UploadFile)
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from .. import limits, stage
 from ..config import public_demo
 from ..db import get_db
-from ..language import khaya, pipeline, tekyerema
+from ..language import khaya, listening, pipeline, tekyerema, wav
 from ..models import Phrase, User
 from ..security import current_user, not_on_public_demo
 
@@ -284,8 +286,25 @@ def bench_language(language: str) -> str:
     return language
 
 
+# The bench is two buttons that each cost calls to a language service
+# everyone on the deployment shares. A few tries in five minutes is plenty for
+# a person trying it, and not enough for a loop. See limits.py.
+PREVIEWS_PER_WINDOW = 30
+HEARS_PER_WINDOW = 20
+_BENCH_USES: dict = {}
+_BENCH_USES_GUARD = threading.Lock()
+
+
+def _bench_not_too_often(user: User, what: str, most: int,
+                         request: Request) -> None:
+    limits.not_too_often(
+        _BENCH_USES, _BENCH_USES_GUARD, user, what, most, request,
+        message="That is a lot of tries in a few minutes. Try again in {} "
+                "seconds.")
+
+
 @router.post("/preview")
-def preview(language: str, speak: bool = False,
+def preview(request: Request, language: str, speak: bool = False,
             text: str = Query(min_length=1, max_length=MAX_WORDING),
             db: Session = Depends(get_db),
             user: User = Depends(current_user)):
@@ -304,6 +323,7 @@ def preview(language: str, speak: bool = False,
     threads free, not the Space being down.
     """
     bench_language(language)
+    _bench_not_too_often(user, "preview", PREVIEWS_PER_WINDOW, request)
     # Nothing here writes. End the transaction the sign-in check opened, so
     # the connection goes back to the pool before a minutes-long wait on a
     # Space waking up; fifteen held connections left none for the call webhook.
@@ -358,13 +378,15 @@ def preview(language: str, speak: bool = False,
     return out
 
 
-# What the bench may send to be heard. A minute of speech at telephone rate is
-# about a megabyte; this is room for a slow reader, not for a recording session.
-HEAR_LIMIT = 4 * 1024 * 1024
+# What the bench may send to be heard: a minute of speech, by our own measure
+# of the file (language/wav.py). The page records 16 kHz mono, which is just
+# under two megabytes for a minute.
+HEAR_LIMIT = 2 * 1024 * 1024
+HEAR_MAX_SECONDS = 60.0
 
 
 @router.post("/hear")
-async def hear(file: UploadFile = File(...),
+async def hear(request: Request, file: UploadFile = File(...),
                language: Optional[str] = Form(default=None),
                language_in_query: Optional[str] = Query(default=None,
                                                         alias="language"),
@@ -380,6 +402,17 @@ async def hear(file: UploadFile = File(...),
     the page finds easier to send.
     """
     spoken_in = bench_language(language or language_in_query or "")
+    if stage.real_people_here(db) and not tekyerema.self_hosted():
+        # The worker's own voice is what this is for, but nothing here can
+        # tell whose voice is in a file. Where there are real people's
+        # records, a recording goes to the recogniser only if the operator
+        # has said it runs on the programme's own machine.
+        raise HTTPException(
+            409, "Calls or texts from this database have gone out to real "
+                 "phones, so recordings are not sent to a hosted recogniser "
+                 "from here. Run the language service on the programme's "
+                 "own machine and set TEKYEREMA_SELF_HOSTED=1 to use this.")
+    _bench_not_too_often(user, "hear", HEARS_PER_WINDOW, request)
 
     chunks, total = [], 0
     while True:
@@ -392,6 +425,15 @@ async def hear(file: UploadFile = File(...),
                                      "one go. Keep it under a minute.")
         chunks.append(chunk)
     data = b"".join(chunks)
+    clip = wav.describe(data)
+    if clip is None:
+        raise HTTPException(
+            400, "The recording has to be a WAV file. WAV only: a browser's "
+                 "own recorder makes webm, so convert it before sending.")
+    if clip.seconds > HEAR_MAX_SECONDS:
+        raise HTTPException(400, "That recording is too long to hear in "
+                                 "one go. Keep it under a minute.")
+    data = wav.only_the_clip(data, clip)
 
     # Nothing is written here either; do not hold a connection while the
     # service listens.
@@ -405,5 +447,9 @@ async def hear(file: UploadFile = File(...),
                    for marker in ("WAV only", "too long", "cannot hear"))
         raise HTTPException(400 if hers else 503,
                             result.error or "The recording could not be heard.")
+    if not listening.plausible(result.text or ""):
+        # A broken recogniser returns a string like any other. Shown as it
+        # is, it would read as what she said.
+        raise HTTPException(503, listening.NOT_WORDS)
     return {"text": result.text, "language": spoken_in,
             "provider": result.provider}

@@ -79,6 +79,9 @@ SCHEMA = {
 
 MASK = "••••••••"
 
+# Set on a database session while the seed is writing through it: see get().
+SEEDING = "seeding"
+
 
 def get(db: Session, key: str) -> str:
     # On the public demo the provider is the simulator, whatever a saved
@@ -89,6 +92,13 @@ def get(db: Session, key: str) -> str:
     if key == "telephony_provider":
         from .config import public_demo
         if public_demo():
+            return SIMULATOR
+        # Nor while the demo caseload is being written. The seed puts its past
+        # emergencies through the functions a live one goes through, and those
+        # text a family and ring a driver. Every number in that caseload is
+        # made up, so a deployment with real credentials in its environment
+        # must not dial them on its first start.
+        if getattr(db, "info", {}).get(SEEDING):
             return SIMULATOR
     row = db.get(Setting, key)
     if row is not None and row.value is not None and row.value != "":
@@ -138,6 +148,69 @@ def set_value(db: Session, key: str, value: str) -> None:
 def set_many(db: Session, values: Dict[str, str]) -> None:
     for key, value in values.items():
         set_value(db, key, value if value is not None else "")
+
+
+# ------------------------------------------------------- which database this is
+
+# The hosted demo keeps its database on a disk that is wiped whenever the host
+# restarts, and a demo is reset between showings. Either way the web app is
+# then talking to a different database from the one its offline cache was
+# filled from, with the same address and the same sign-in, and nothing told
+# it. So every database carries an id made once, when it is first set up, and
+# changed when it is rebuilt. It is a random number and says nothing about
+# what is in the database, which is why the health check may print it.
+#
+# Not in SCHEMA on purpose: it is not a setting, so the Setup screen neither
+# shows it nor can write it.
+EPOCH_KEY = "database_epoch"
+
+# The last value read from or written to the database by this process. The
+# health check answers from here, because it must not wait on a database.
+_EPOCH = {"value": None}
+
+
+def new_epoch(db: Session) -> str:
+    """Give this database a new id. The caller commits.
+
+    Called when the demo caseload is first written and again when it is
+    rebuilt, which is what tells a browser that what it kept is from before.
+    """
+    import secrets
+
+    value = secrets.token_hex(8)
+    row = db.get(Setting, EPOCH_KEY)
+    if row is None:
+        db.add(Setting(key=EPOCH_KEY, value=value))
+    else:
+        row.value = value
+    db.flush()
+    return value
+
+
+def epoch(db: Session) -> str:
+    """This database's id, made now if it has never had one.
+
+    Made and committed here, not left to the caller. The routes that read it
+    write nothing, and an id that is made and then rolled back with the
+    request is a different id on the next one, which is the one thing it must
+    never be.
+    """
+    row = db.get(Setting, EPOCH_KEY)
+    if row is None or not row.value:
+        new_epoch(db)
+        db.commit()
+        row = db.get(Setting, EPOCH_KEY)
+    _EPOCH["value"] = row.value
+    return row.value
+
+
+def known_epoch() -> Optional[str]:
+    """The id as this process last saw it, without asking the database.
+
+    None until something has asked. Startup asks, so in a running service
+    that is never what a caller sees.
+    """
+    return _EPOCH["value"]
 
 
 def public_view(db: Session):

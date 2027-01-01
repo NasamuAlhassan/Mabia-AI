@@ -276,6 +276,9 @@ def test_only_a_few_calls_to_the_space_run_at_once(monkeypatch):
 
 def test_a_busy_service_is_a_503_at_a_screen(client, db, auth, monkeypatch):
     monkeypatch.setenv("TEKYEREMA_URL", SPACE)
+    # With the English voice switched off there is nothing to be busy, and
+    # this test is about the queue, so make sure it is on.
+    monkeypatch.delenv("TEKYEREMA_ENGLISH_VOICE", raising=False)
     monkeypatch.setattr(tekyerema, "BUSY_WAIT", 0.05)
     _line(db, "closing")
     for _ in range(tekyerema.MAX_CONCURRENT):

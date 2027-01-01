@@ -177,6 +177,14 @@ app.include_router(sync.router)
 app.include_router(facility.router)
 app.include_router(metrics.router)
 
+from .api import demo as demo_roster  # noqa: E402
+
+app.include_router(demo_roster.router)
+
+from .api import voice_reports as voice_report_routes  # noqa: E402
+
+app.include_router(voice_report_routes.router)
+
 
 @app.on_event("startup")
 def on_startup() -> None:
@@ -187,15 +195,25 @@ def on_startup() -> None:
     changed = add_missing_columns(engine)
     if changed:
         print("schema: added {}".format(", ".join(changed)))
-    if settings.seed_on_start:
-        from .db import SessionLocal
-        from .seed import seed
-        db = SessionLocal()
-        try:
+    from . import services
+    from . import settings_store as store
+    from .db import SessionLocal
+    db = SessionLocal()
+    try:
+        # Whether or not this deployment seeds: a programme's own database
+        # holds schedules built before the rule existed.
+        set_aside = services.settle_contacts_before_enrolment(db)
+        if set_aside:
+            print("schedule: set aside {} contacts from before enrolment"
+                  .format(set_aside))
+        if settings.seed_on_start:
+            from .seed import seed
             seed(db)
-            db.commit()
-        finally:
-            db.close()
+        db.commit()
+        # Read once here, so the health check below has it without asking.
+        store.epoch(db)
+    finally:
+        db.close()
 
 
 @app.get("/api/health", tags=["health"])
@@ -211,9 +229,17 @@ async def health():
 
     `mode` says whether the public-demo restrictions are in force, so a deploy
     can be checked without signing in.
+
+    `epoch` names the database behind this service: a random id that changes
+    when the database is recreated or the demo is reset, so a browser can tell
+    that what it kept offline belongs to one that is gone. Read from memory,
+    where startup and every sign-in leave it, for the reason above. Null only
+    if nothing has read it yet, which means "not known", not "changed".
     """
+    from . import settings_store as store
     return {"ok": True, "app": settings.app_name, "version": app.version,
-            "mode": "public_demo" if public_demo() else "standard"}
+            "mode": "public_demo" if public_demo() else "standard",
+            "epoch": store.known_epoch()}
 
 
 @app.get("/", include_in_schema=False)

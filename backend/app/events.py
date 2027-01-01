@@ -43,6 +43,10 @@ NURSE_ROUTED = "nurse_routed"
 TRANSPORT_REQUESTED = "transport_requested"
 RED_CLOSED = "red_closed"
 DELIVERED = "delivered"
+# A message she left in her own words on the demo stage. Kept on her record
+# and deliberately NOT part of the fold: what a machine made of a recording is
+# for her health worker to read, not a clinical fact. See voice_reports.py.
+VOICE_REPORT = "voice_report"
 
 
 # How many unanswered food questions make a recall unusable rather than poor.

@@ -240,7 +240,9 @@ class Contact(Base):
     due_date = Column(Date, nullable=False)
     kind = Column(String, default="anc")             # anc | postnatal
     include_diet = Column(Boolean, default=False)    # diet block rotates; triage does not
-    status = Column(String, default="pending")       # pending | done | missed
+    # pending | done | missed | no_consent | not_due | before_enrolment. The
+    # last is a contact that fell due before she joined: see services.
+    status = Column(String, default="pending")
     attempts = Column(Integer, default=0)
     completed_at = Column(DateTime)
 

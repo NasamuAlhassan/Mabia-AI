@@ -1,0 +1,658 @@
+{
+  "about": "The words and short phrases taken as naming a danger sign when a woman leaves a message in her own language on the demo stage. They are looked for in what the recogniser wrote, before and beside the English translation of it. Data, not code, so that a speaker of the language can correct it without reading Python. See her_words.py for how it is used, and docs/evaluation/voice-understanding.md for how well it does.",
+  "how_it_was_made": "Nothing here was written down from memory alone. Each entry rests on one or more of three kinds of evidence, and its 'from' note says which: (a) the committed wording of the call script's danger-sign questions in translations.json (Dagbani and Kusaal have them; they were made by a different system and no speaker has reviewed them yet); (b) what the language service itself answered on 2027-01-01 when asked to put an English word or a short sentence into the language and to read its own answer back; (c) how the service's own recogniser wrote the word when the service's own voice said it. Every answer the service gave is kept: the probe's in docs/evaluation/danger-words.probe.jsonl, and the evaluation's first wordings in docs/evaluation/voice-understanding.calls.jsonl. Where the evidence for a sign was weak, or contradicted itself, the sign was left out and not_included says why. A few candidate words were put to the service to see whether it knew them (Hausa 'suma' and 'farfadiya'); it did not, and they are not listed.",
+  "version": "2027-01-01.1",
+  "reviewed_means": "false until a speaker of the language has read the list and signed it off here. Until then every entry is a candidate the evidence supports, not a fact. Every language here is false.",
+  "heard_as_means": "How the service's recogniser spelt the entry when the service's own voice said it. Taken exactly as written, because her words are read from the recogniser's text. A spelling the service reads as some other ordinary word is not listed. These spellings come from a machine voice; a woman's voice may well be written differently, and better.",
+  "needs_how_bad_means": "The entry counts only when one of the language's how_bad words is within six words of it. Used for the three signs the risk engine defines by how bad they are: a bad headache, severe abdominal pain, vomiting that does not stop. A plain 'I have a headache' is not the sign, in her language as in English.",
+  "only_with_means": "The entry counts only when one of these words is within six words of it. 'Swollen' is the engine's sign only beside her face or her hands; 'urine' only beside pain.",
+  "unless_next_to_means": "The entry does not count when one of these stands right before or right after it. 'Blood' beside 'pressure' is not bleeding.",
+  "matching": "Whole words and whole phrases only, never part of a longer word. Lower case, no punctuation, no tone marks, apostrophes dropped. A listed word of five letters or more may be one letter out (one added, one missing or one changed), and at most one word of a phrase may be; a shorter word must be exact. heard_as spellings are exact. A word of one letter is never used, and the code refuses one even if it is listed.",
+  "not_read": "Somebody else's illness ('my sister is bleeding'), another time ('in my last pregnancy') and things only supposed ('if I start bleeding') are not told apart in her language: the sign is named and her health worker listens. A denial ('I am not bleeding') is read only in a language whose 'negation' says how, with the evidence, and only when the denying word stands right before the sign or 'reach' words before it; where it says handled: false the denial is not read and the sign is named. The English reading of the same message knows these things, but neither reading can take away what the other found.",
+  "wordings_looked_at": "The evaluation (backend/scripts/eval_voice.py) has three wordings of each sign. Only the first of each (split 'dev'), the first five sentences with no sign (also 'dev') and the call-script questions were looked at while this table was made, together with the probe's own words and sentences. The second and third wordings and the other eleven no-sign sentences (split 'held_out') were not looked at: not their translation, not what the recogniser wrote, not what came back. The probe script refuses to send one.",
+  "languages": {
+    "dagbani": {
+      "reviewed": false,
+      "reviewed_by": null,
+      "warning": "This list rests on the call script's committed wordings alone. The language service could confirm none of it: asked for Dagbani it answers in something nearer Kusaal ('blood' -> 'ziim', 'headache' -> 'zuob', 'fever' -> '-kpi'euŋ'), and it reads the committed words back as unrelated things. Its recogniser, hearing the service's own voice, wrote none of these words as they are spelt here. That recogniser was trained on people speaking, not on this voice, so a woman's own 'ʒim' may fare better than the machine's did; nothing measured here says so. A Dagbani speaker should read this list before anything else in this file.",
+      "signs": {
+        "bleeding": [
+          {
+            "word": "ʒim",
+            "means": "blood",
+            "from": "(a) The call script asks 'A dɔɣiri kambɔŋ ni ʒim mali a?' for 'Are you bleeding from the birth canal?'. The service could not confirm it: it reads 'ʒim' back as 'take, take' and gives 'ziim', the Kusaal word, for 'blood'. (c) Its recogniser did not write 'ʒim' either time the service's voice said it: the question came back as 'a doɣari kanboŋ ni n mala' and 'M mali ʒim.' as 'n malihim'."
+          }
+        ],
+        "severe_headache": [
+          {
+            "word": "zuɣuyaali talima",
+            "means": "a bad headache",
+            "from": "(a) The call script asks 'A mali zuɣuyaali talima bee ʒiɛ' titali?' for 'Do you have a bad headache, or blurred vision?'. Kept as the whole phrase: which word is 'bad' cannot be told without a speaker, so it is not split and does not wait for a how-bad word. The service reads 'zuɣuyaali' back as 'top' and the phrase as 'Top view', which knows the head in it and nothing more. (c) Its recogniser wrote 'zuu yaali tari maa' for it."
+          }
+        ],
+        "fever": [
+          {
+            "word": "fiiba",
+            "means": "fever",
+            "from": "(a) The call script asks 'A mali fiiba?' for 'Do you have a fever?'. The service reads 'fiiba' back as 'Fiba', which confirms nothing, and for 'fever' gives the same answer it gives in Kusaal. (c) Its recogniser wrote 'ʒiba' for it in the question and 'chiiba' in 'M mali fiiba.'; two spellings in two tries, so neither is listed."
+          }
+        ]
+      },
+      "negation": {
+        "before": [
+          {
+            "word": "bi",
+            "from": "(a) The call script says 'Gaafara, n daa bi baŋ lala.' for 'Sorry, I did not get that.' (b) The service puts 'I am not bleeding.' as 'M bi zɔhi.' and reads that back as 'I'm not afraid.': the wrong verb, but the 'not' is there both ways. (c) Its recogniser wrote 'n bi zohi', keeping the 'bi'."
+          }
+        ],
+        "reach": 1,
+        "from": "One word, 'bi', which stands before the verb. Seen in one committed line and one sentence from the service, so it is read only when it stands right before the sign or one word before it. How a Dagbani speaker would deny 'ʒim' itself ('there is no blood') is not known here."
+      },
+      "not_included": [
+        {
+          "sign": "convulsions",
+          "word": "naŋgbankpeeni",
+          "why": "The call script asks 'A mali naŋgbankpeeni bee n-nyeri naŋgbaŋkpeeni?' for 'Have you had fits or convulsions?'. The word is spelt two ways in that one question, the service reads it back as 'small-scale' and the question as 'Do you have a foot problem or a foot problem?', and nothing else supports it. Too doubtful for a word that would raise an emergency. A speaker should say whether the call script's own question means convulsions at all."
+        },
+        {
+          "sign": "severe_headache",
+          "word": "ʒiɛ' titali",
+          "why": "The other half of the committed question, for 'blurred vision'. The service reads it back as 'to be big', and its recogniser wrote 'yari titali' for it. Nothing beyond the question supports it, and unlike the headache it names no part of her the service recognises. Left for a speaker."
+        },
+        {
+          "sign": "reduced_fetal_movement",
+          "why": "The call script asks 'Biliɛɣu maa chɛ n-chani bee n-chɛ n-naai?' for 'Has the baby stopped moving, or moved much less?'. Which of those words a woman would use to say it of her own baby cannot be told from a question, the service reads 'biliɛɣu' back as 'a bird', and its own Dagbani for 'My baby has not moved since yesterday.' reads back as 'My child doesn't like our looks.'"
+        },
+        {
+          "sign": "water_broken",
+          "why": "The service's Dagbani for 'My water has broken.' is 'M ku'om la yalig.', which it reads back as 'My water is wide.' No committed wording."
+        },
+        {
+          "sign": "severe_abdominal_pain",
+          "why": "The service's sentence ('M mɔr sʋnsa'aŋ bɛdegʋ m dʋ'ʋs.') reads back right ('I have a lot of pain in my stomach.') but is not Dagbani by its own spelling: 'm mɔr' is how the service's Kusaal says 'I have'. No committed wording."
+        },
+        {
+          "sign": "difficulty_breathing",
+          "why": "The service's sentence reads back as 'I can't do it.' No committed wording."
+        },
+        {
+          "sign": "unconscious",
+          "why": "The service's sentence reads back as 'I've made a mistake.' No committed wording."
+        },
+        {
+          "sign": "swelling",
+          "why": "The service's sentence reads back as 'I'm holding my hand.' No committed wording."
+        },
+        {
+          "sign": "severe_vomiting",
+          "why": "The service's sentence reads back as 'I'm going to do it tomorrow.' No committed wording."
+        },
+        {
+          "sign": "painful_urination",
+          "why": "The service's sentence reads back as 'It is a user-generated content.' No committed wording."
+        }
+      ]
+    },
+    "kusaal": {
+      "reviewed": false,
+      "reviewed_by": null,
+      "warning": "One word. The call script and the service agree on it going into Kusaal, and the service's recogniser did not write it once in four tries when the service's own voice said it ('ziin', 'zie', 'zie', 'zeref'). So a sign in Kusaal is not expected to be found in her own words yet, with this voice at least.",
+      "signs": {
+        "bleeding": [
+          {
+            "word": "ziim",
+            "means": "blood",
+            "from": "(a) The call script asks 'Fʋ mɔr ziim nɛ du'a la ni?' for 'Are you bleeding from the birth canal?'. (b) The service agrees going into Kusaal: 'blood' -> 'ziim', 'I am bleeding.' -> 'M ziim.', 'I am not bleeding.' -> 'M pʋ ziim.' Going back it does not: it reads 'ziim' as 'to lie down'. Two sources into the language against one reading out of it, and that reader gets most Kusaal wrong. (c) The recogniser wrote 'ziin', 'zie', 'zie' and 'zeref' for it; no spelling came twice except 'zie', which the service also reads as 'to lie down', so none is listed."
+          }
+        ]
+      },
+      "negation": {
+        "before": [
+          {
+            "word": "pʋ",
+            "from": "(b) The service puts 'I am not bleeding.' as 'M pʋ ziim.' and 'I do not have a headache.' as 'M pʋ mɔr zuobidʋgɛ.', and reads them back as 'I don't swim.' and 'I don't have hair.': wrong about the rest, right about the 'not', both times. (a) The call script has it too, in 'bɛɛ pʋ mɔr zin'ig'. (c) The recogniser dropped 'pʋ' both times the service's voice said it."
+          }
+        ],
+        "reach": 1,
+        "from": "One word, 'pʋ', before the verb: 'm pʋ mɔr ...' is 'I do not have ...'. Read only when it stands right before the sign or one word before it, as in both of the service's sentences."
+      },
+      "not_included": [
+        {
+          "sign": "fever",
+          "word": "pɛbisim",
+          "why": "The call script asks 'Fʋ mɔr pɛbisim?' for 'Do you have a fever?', but the service reads 'pɛbisim' back as 'breathing' and the question as 'Do you have breath?'. Its own Kusaal for 'fever' ('-kpi'euŋ', 'kʋntʋŋ') reads back as 'strong' and 'a gun'. Contradictory. A speaker should say whether the call script's own question asks about fever or about breath."
+        },
+        {
+          "sign": "severe_headache",
+          "word": "zugbɛ'ɛd",
+          "why": "The call script has 'zugbɛ'ɛd bɛ'ɛd' for 'a bad headache'; the service reads 'zugbɛ'ɛd' back as 'a bad person'. The service's own word, 'zuobidʋg', it reads back as 'baldness', and its sentence as 'I have a lot of hair.' Contradictory."
+        },
+        {
+          "sign": "convulsions",
+          "word": "nɔŋgbannwa'ar",
+          "why": "The call script has 'nɔŋgbannwa'ar' for 'fits'; the service reads it back as 'love'. The service's own sentence reads back as 'I had a beer yesterday.' Contradictory."
+        },
+        {
+          "sign": "reduced_fetal_movement",
+          "why": "The call script asks 'Biig la basi keŋ tuonɛ, bɛɛ kpɛn'ɛs bi'elaa?', which the service reads as 'Did the child leave to go forward, or go back a little?'. The service's own sentence reads back as 'My son didn't get up last time.' Nothing here says how a woman would put it."
+        },
+        {
+          "sign": "water_broken",
+          "why": "The service's sentence ('M ku'om nwa'a.') reads back as 'I'm drowning here.' No committed wording."
+        },
+        {
+          "sign": "severe_abdominal_pain",
+          "why": "The service's sentence reads back as 'I have a lot of cattle on my head.' No committed wording."
+        },
+        {
+          "sign": "difficulty_breathing",
+          "why": "The service's sentence reads back as 'I can't take love.' No committed wording."
+        },
+        {
+          "sign": "unconscious",
+          "why": "The service's sentence reads back as 'I was old yesterday.' No committed wording."
+        },
+        {
+          "sign": "swelling",
+          "why": "The service's sentence reads back as 'My eyes and my hands are iron.' No committed wording."
+        },
+        {
+          "sign": "severe_vomiting",
+          "why": "The service's sentence reads back as 'I have a mountain.' No committed wording."
+        },
+        {
+          "sign": "painful_urination",
+          "why": "The service's sentence reads back as 'If I have iron, it makes me iron.' No committed wording."
+        }
+      ]
+    },
+    "twi": {
+      "reviewed": false,
+      "reviewed_by": null,
+      "warning": "Four signs of twelve. For the rest the service has no Twi: it leaves 'convulsions', 'vomiting' and 'faint' in English inside its Twi sentences, answers 'urine' and 'stomach pain' with the English words, or gives a word it reads back as something else. A Twi speaker will know the words it does not.",
+      "signs": {
+        "bleeding": [
+          {
+            "word": "mogya",
+            "means": "blood",
+            "from": "(b) The service puts both 'blood' and 'bleeding' as 'mogya', reads 'mogya' back as 'blood', and puts 'I am bleeding.' as 'Me ho yɛ me mogya.' (c) Its recogniser wrote 'mogya' correctly all five times the service's voice said it, among them the stage's own sample: 'me ho yɛ me mogya na me tirimu yɛ me ya pa'. It is the word for blood, not for bleeding, so any mention of blood is named and her worker listens. The service has no Twi for 'blood pressure' (it leaves it in English), so that cannot be set aside here as it is in Hausa."
+          }
+        ],
+        "severe_headache": [
+          {
+            "word": "ti yɛ me ya",
+            "means": "my head hurts",
+            "from": "(b) The service puts 'headache' as 'ti yɛ me ya' and reads that back as 'My head hurts.'",
+            "needs_how_bad": true
+          },
+          {
+            "word": "tirim yɛ me ya",
+            "means": "my head hurts (inside my head)",
+            "from": "(b) The service puts 'I have a very bad headache.' as 'Me tirim yɛ me ya paa.' and reads 'tirim' back as 'head'. It reads the whole sentence back as 'I'm really sorry.', so this rests on the way into Twi and on the entry above. (c) Its recogniser wrote 'tirimu' once, one letter out, which the matcher allows.",
+            "needs_how_bad": true,
+            "heard_as": [
+              {
+                "word": "tim yɛ me ya",
+                "from": "(c) How the recogniser wrote it when the service's voice said 'Me tirim yɛ me ya paa.': 'me tim yɛ me ya paa'."
+              }
+            ]
+          }
+        ],
+        "water_broken": [
+          {
+            "word": "nsuo no abubu",
+            "means": "the water has broken",
+            "from": "(b) The service puts 'My water has broken.' as 'Me nsuo no abubu.', reads it back as 'My water is broken.', and reads 'abubu' back as 'It is broken.' (c) Its recogniser wrote it word for word: 'me nsuo no abubu'."
+          }
+        ],
+        "fever": [
+          {
+            "word": "atiridii",
+            "means": "fever (malaria)",
+            "from": "(b) The service puts 'She has a fever.' as 'Ɔwɔ atiridii.' and 'She does not have a fever.' as 'Ɔnyɛ atiridii.', and reads both back with 'fever' in them. Alone it reads 'atiridii' back as 'malaria'. (c) Its recogniser did not write the word either time: 'ɔwɔkyedi' and 'ɔnyɛ tiridie'."
+          },
+          {
+            "word": "ho hyehye me",
+            "means": "my body is hot",
+            "from": "(b) The service puts 'I have a fever.' as 'Me ho hyehye me.', reads that back as 'I'm hot.', and reads 'hyehye' back as 'Heat'. (c) Its recogniser wrote 'ne ho hyehyɛ me', one letter out, which the matcher allows, and 'ne ho hyehye me' in the stage's fever sample."
+          }
+        ]
+      },
+      "how_bad": [
+        {
+          "word": "paa",
+          "means": "very much, really",
+          "from": "(b) The service ends 'I have a very bad headache.' ('Me tirim yɛ me ya paa.') and 'I have very bad pain in my belly.' ('Me ho yɛ me ya paa.') with it, and reads 'paa' back as 'very, very'. (c) Its recogniser wrote 'paa' correctly three times and 'pa' once."
+        }
+      ],
+      "negation": {
+        "before": [
+          {
+            "word": "ɛnyɛ",
+            "from": "(b) The service puts 'I am not bleeding.' as 'Ɛnyɛ me mogya na ɛrebɔ me.' and reads 'ɛnyɛ' back as 'It's not.' (c) Its recogniser kept it: 'ɛnyɛ me mogya na ɛbɔ me'."
+          },
+          {
+            "word": "ɔnyɛ",
+            "from": "(b) The service puts 'She does not have a fever.' as 'Ɔnyɛ atiridii.' and reads it back as 'He doesn't have a fever.' (c) Its recogniser kept it: 'ɔnyɛ tiridie'."
+          },
+          {
+            "word": "menni",
+            "from": "(b) The service reads 'menni' back as 'I don't have it.'"
+          },
+          {
+            "word": "me nni",
+            "from": "(b) The service puts 'I do not have a headache.' as 'Me nni me tirim.' The same words as the entry above, spaced as the service spaced them. (c) Its recogniser wrote 'menne' for them, which is not listed."
+          }
+        ],
+        "reach": 1,
+        "stops": [
+          {
+            "word": "na",
+            "from": "(b) The service reads 'na' back as 'and', and joins 'I am bleeding and I have a very bad headache.' with it: 'Me ho yɛ me mogya na me tirim yɛ me ya paa.' What follows 'na' is a new thought, so a denial before it does not reach across."
+          }
+        ],
+        "from": "Three words the service itself uses for 'not', each before what it denies: 'ɛnyɛ me mogya' is 'it is not my blood'. Read only when right before the sign or one word before it, which is as far as the service's own denials go; a 'not' said earlier than that is taken to be about something else, and the sign is named. Seen working on the stage's own sample: 'I am not bleeding. I want to ask when my next visit is.' came back from the recogniser as 'ɛnyɛ me mogya na ɛbɔ me mepɛ sɛ mebisa ...', and no sign is named in it. In Twi 'not' is often one nasal sound on the front of the verb, which a recogniser can drop; a denial it drops is read as the sign."
+      },
+      "not_included": [
+        {
+          "sign": "severe_headache",
+          "word": "pa",
+          "why": "How the recogniser wrote 'paa' in the stage's own sample ('... me tirimu yɛ me ya pa'). The service reads 'pa' back as 'good': an ordinary word, so it is not taken for 'very much'. That sample's headache is therefore not found in her own words; its bleeding is."
+        },
+        {
+          "sign": "fever",
+          "word": "tiridie",
+          "why": "How the recogniser wrote 'atiridii' once. The service reads it back as 'pursuit'."
+        },
+        {
+          "sign": "convulsions",
+          "why": "The service leaves the English word in its Twi ('Na ɔwɔ convulsions.'), and its Twi for 'I had a fit this morning.' reads back as 'I'm surprised this morning.' It has no Twi word for it."
+        },
+        {
+          "sign": "unconscious",
+          "why": "The service gives 'dwirii' (read back as 'surprise') and 'Ɔbɛyɛɛ faint.', with the English word in it. It gives the same Twi sentence for 'I fainted this morning.' as for 'I had a fit this morning.'"
+        },
+        {
+          "sign": "reduced_fetal_movement",
+          "why": "The service's sentence ('Me ba no nnyaa ne ho mfi ɛnnɛ.') reads back as 'My son isn't free from today.'"
+        },
+        {
+          "sign": "severe_abdominal_pain",
+          "why": "The service leaves 'stomach pain' in English, and its Twi for 'I have very bad pain in my belly.' is 'Me ho yɛ me ya paa.', which names no belly and reads back as 'I'm really sorry.'"
+        },
+        {
+          "sign": "difficulty_breathing",
+          "why": "The service gives 'ahome' for 'breathing' and reads it back as 'Rest'; its sentence reads back as 'I can't think of myself better.'"
+        },
+        {
+          "sign": "swelling",
+          "why": "The service gives 'ɛpue' (read back as 'It's coming out.'), 'ayɛ me hyew' (read back as 'are warm') and 'ayɛ nwanwa' (read back as 'is amazing'). Three answers, none of them swelling."
+        },
+        {
+          "sign": "severe_vomiting",
+          "why": "The service gives 'mmusuo' (read back as 'punishment'), leaves 'vomiting' in English in one sentence, and in another gives words it reads back as 'playing'."
+        },
+        {
+          "sign": "painful_urination",
+          "why": "The service leaves 'urine' in English, and its sentence reads back as 'I feel bad when I hold my hand.'"
+        }
+      ]
+    },
+    "ewe": {
+      "reviewed": false,
+      "reviewed_by": null,
+      "warning": "Four signs, each as the one phrase the service gave for it. Its recogniser did not write any of those phrases as it is spelt here when the service's own voice said it; two of its spellings are kept as heard_as. The Ewe word for blood, 'ʋu', is also the word for a car and is two letters long, so it is never taken alone.",
+      "signs": {
+        "bleeding": [
+          {
+            "word": "ʋu le ɖiɖim",
+            "means": "blood is leaking",
+            "from": "(b) The service puts 'I am bleeding.' as 'Nye ʋu le ɖiɖim.' and reads it back as 'My blood is leaking.'; the same words open its Ewe for the stage's sample, read back the same way.",
+            "heard_as": [
+              {
+                "word": "yevu le ɖiɖim",
+                "from": "(c) How the recogniser wrote 'Nye ʋu le ɖiɖim' in the stage's own sample: 'yevu le ɖiɖim eye ta le eve yemevie'. The other time it wrote 'neƒle ɖiɖi'."
+              }
+            ]
+          }
+        ],
+        "severe_headache": [
+          {
+            "word": "ta le veyem",
+            "means": "my head is hurting me",
+            "from": "(b) The service puts 'I have a very bad headache.' as 'Ta le veyem vevie.' and reads 'ta le veyem' back as 'I have a headache'. (c) Its recogniser did not write it either time: 'eyeseye sefi' and 'ta le eve yemevie'.",
+            "needs_how_bad": true
+          }
+        ],
+        "reduced_fetal_movement": [
+          {
+            "word": "vidzĩ meʋu o",
+            "means": "the baby has not moved",
+            "from": "(b) The service puts 'My baby has not moved since yesterday.' as 'Nye vidzĩ meʋu o tso etsɔ.' and reads it back as 'My baby hasn't moved since yesterday.' The 'not' is inside the phrase: 'me ... o' around the verb. (c) Its recogniser wrote 'nye vi dzi meŋu w tso tsɔ'."
+          }
+        ],
+        "water_broken": [
+          {
+            "word": "tsi gbã",
+            "means": "water broke",
+            "from": "(b) The service puts 'My water has broken.' as 'Nye tsi gbã.', reads it back as 'My water broke.', and reads 'tsi gbã' back as 'water broke'.",
+            "heard_as": [
+              {
+                "word": "nyetsigba",
+                "from": "(c) How the recogniser wrote the whole of 'Nye tsi gbã.': one word."
+              }
+            ]
+          }
+        ]
+      },
+      "how_bad": [
+        {
+          "word": "vevie",
+          "means": "very, seriously",
+          "from": "(b) The service ends 'I have a very bad headache.' with it ('Ta le veyem vevie.'), and reads 'ta le veyem vevie' in the stage's sample back as 'my head hurts terribly'. Alone it reads it back as 'important'."
+        },
+        {
+          "word": "sesẽ",
+          "means": "hard, severe",
+          "from": "(b) The service puts 'I have very bad pain in my belly.' as 'Vuvɔ̃ sesẽ aɖe le nye dɔ me nam.', reads that back as 'I have a severe pain in my stomach.', and reads 'sesẽ' back as 'hard'."
+        }
+      ],
+      "negation": {
+        "before": [
+          {
+            "word": "nyemele",
+            "from": "(b) The service reads 'nyemele' back as 'I am not', and puts 'I am not vomiting.' as 'Nyemele vuvum o.' and 'I am not bleeding.' as 'Nyemele ʋu kum o.'"
+          }
+        ],
+        "reach": 1,
+        "from": "One word, 'nyemele' (I am not), read when it stands right before the sign or one word before it. Ewe puts 'me ... o' around what it denies, and that changes the phrase itself: 'I do not have a headache.' is 'Ta mele veyem o.' by the service, which is not 'ta le veyem' and so is not matched. That is how most denials are kept out here, not this word."
+      },
+      "not_included": [
+        {
+          "sign": "bleeding",
+          "word": "ʋu",
+          "why": "The service's word for blood, and for 'bleeding'. It reads it back as 'car', which it also is, and it is two letters long. Never taken alone."
+        },
+        {
+          "sign": "bleeding",
+          "word": "ʋu le ʋu kum",
+          "why": "The service puts 'She is bleeding.' as 'Eƒe ʋu le ʋu kum.' and reads it back as 'His blood is running.' But it reads its own 'Nyemele ʋu kum o.' (for 'I am not bleeding.') back as 'I'm not driving.' Blood or a car: contradictory."
+        },
+        {
+          "sign": "bleeding",
+          "word": "ʋudodo",
+          "why": "The service's noun in 'Ʋudodo mele esi o.' (for 'She is not bleeding.'). It reads it back as 'blood transfusion', and the sentence as 'He doesn't have a blood clot.'"
+        },
+        {
+          "sign": "fever",
+          "why": "The service gives 'dzodzo' (read back as 'Departure') and 'Dzidzi le ŋunye.' (read back as 'I'm scared.'; for a woman, 'Dzidzi le eŋu.' reads back as 'She is pregnant.'). Contradictory, and the second would be a bad word to get wrong on this platform."
+        },
+        {
+          "sign": "convulsions",
+          "why": "The service gives 'dzidzi' (read back as 'birth') and sentences that read back as 'I got sick this morning.' and 'He is healthy.'"
+        },
+        {
+          "sign": "unconscious",
+          "why": "The service gives 'bu fɔ' (read back as 'blame') and sentences that read back as 'I'm worried this morning.' and 'He was crying.'"
+        },
+        {
+          "sign": "severe_abdominal_pain",
+          "why": "The service's sentence ('Vuvɔ̃ sesẽ aɖe le nye dɔ me nam.') reads back right, but its word for the pain there, 'vuvɔ̃', is close to the 'vuvɔm' it reads elsewhere as 'cold' ('Enɔ vuvɔm vevie.' -> 'He was very cold.'), and for 'stomach pain' it gives 'vevesese', which is only 'pain'. Which words to list could not be told."
+        },
+        {
+          "sign": "difficulty_breathing",
+          "why": "The service gives 'gbɔgbɔ' for 'breathing' (read back as 'spirit'), and its sentence reads back as 'I can't recover well.'"
+        },
+        {
+          "sign": "swelling",
+          "why": "The service's sentences read back as 'My face and my hands are sore.' and 'His face was red.'; for 'swollen' it gives the word it also gives for 'vomiting'."
+        },
+        {
+          "sign": "severe_vomiting",
+          "why": "The service gives 'ƒodo' (read back as 'stomach'), and sentences that read back as 'I'm still hungry.' and 'He was very cold.'"
+        },
+        {
+          "sign": "painful_urination",
+          "why": "The service gives 'ŋudɔwɔnu' for 'urine' (read back as 'toolbar'), and its sentence reads back as 'It hurts when I'm in the water.'"
+        }
+      ]
+    },
+    "hausa": {
+      "reviewed": false,
+      "reviewed_by": null,
+      "warning": "The fullest list here, because Hausa is the language the service translates best. Ten signs of twelve. It is still a machine's Hausa: every word below is the service's own, and a Hausa speaker in Ghana may say these things otherwise.",
+      "signs": {
+        "bleeding": [
+          {
+            "word": "zubar da jini",
+            "means": "bleeding (shedding blood)",
+            "from": "(b) The service puts 'bleeding' as 'zubar da jini', 'I am bleeding.' as 'Ina zubar da jini.' and 'She is bleeding.' as 'Tana zubar da jini.', and reads both sentences back as bleeding. (c) Its recogniser wrote it correctly in the stage's own sample ('ina zubar da jini kuma ina da ciwon kai mai tsanani') and as 'zuba da jini', one letter out, twice.",
+            "heard_as": [
+              {
+                "word": "zu ba da jini",
+                "from": "(c) How the recogniser wrote it three times: 'suna zu ba da jini', 'tana zu ba da jini', 'ba ta zu ba da jini'."
+              }
+            ]
+          },
+          {
+            "word": "jini",
+            "means": "blood",
+            "from": "(b) The service puts 'blood' as 'jini' and reads 'jini' back as 'blood'. (c) Its recogniser wrote 'jini' correctly in six of the seven sentences the service's voice said with it; once it wrote 'jingi'.",
+            "unless_next_to": [
+              {
+                "word": "hawan",
+                "from": "(b) The service puts 'blood pressure' as 'hawan jini' and reads that back as 'blood pressure'. Blood pressure is spoken of at every antenatal visit and is not bleeding."
+              }
+            ]
+          }
+        ],
+        "severe_headache": [
+          {
+            "word": "ciwon kai",
+            "means": "headache",
+            "from": "(b) The service puts 'headache' as 'ciwon kai' and reads it back as 'headache'; 'I have a very bad headache.' is 'Ina da ciwon kai mai tsanani.', read back as 'I have a severe headache.' (c) Its recogniser wrote it correctly in the stage's own sample and lost it once ('suna racewan kai na sanani').",
+            "needs_how_bad": true,
+            "heard_as": [
+              {
+                "word": "ciwonkai",
+                "from": "(c) How the recogniser wrote it in 'ba ni da ciwonkai': as one word."
+              }
+            ]
+          }
+        ],
+        "reduced_fetal_movement": [
+          {
+            "word": "ba ya motsi",
+            "means": "is not moving",
+            "from": "(b) The service puts 'The baby is not moving.' as 'Jaririn ba ya motsi.', reads it back as 'The baby doesn't move.', and reads 'motsi' back as 'movement'. The 'not' is inside the phrase. (c) Its recogniser wrote 'jaririn bada mosi'; the service was not asked what it makes of that, so it is not listed."
+          },
+          {
+            "word": "bai yi motsi",
+            "means": "has not moved",
+            "from": "(b) The service puts 'My baby has not moved since yesterday.' as 'Jariri na bai yi motsi ba tun jiya.' and reads it back as 'My baby hasn't moved since yesterday.' (c) Its recogniser lost it: 'ciyayina bayi matsibacinjiya'."
+          }
+        ],
+        "water_broken": [
+          {
+            "word": "ruwa na ya karye",
+            "means": "my water broke",
+            "from": "(b) The service puts 'My water has broken.' as 'Ruwa na ya karye.' and reads it back as 'My water broke.' (c) Its recogniser wrote 'ruwan na gakari'."
+          }
+        ],
+        "severe_abdominal_pain": [
+          {
+            "word": "ciwon ciki",
+            "means": "stomach pain",
+            "from": "(b) The service puts 'stomach pain' as 'ciwon ciki' and reads it back as 'stomach pain'. Its Hausa for 'I have very bad pain in my belly.' is worded another way ('Ina da ciwo mai tsanani a cikin cikina.'), which this entry does not match.",
+            "needs_how_bad": true
+          }
+        ],
+        "difficulty_breathing": [
+          {
+            "word": "wahalar numfashi",
+            "means": "difficulty breathing",
+            "from": "(b) The service puts 'difficulty breathing' as 'wahalar numfashi' and reads it back as 'difficulty breathing'; it reads 'numfashi' back as 'breath'. Its recogniser was not tried on it."
+          },
+          {
+            "word": "ba zan iya numfashi",
+            "means": "I cannot breathe",
+            "from": "(b) The service puts 'I cannot breathe well.' as 'Ba zan iya numfashi da kyau ba.' and reads it back as 'I can't breathe well.' The 'not' is inside the phrase. (c) Its recogniser wrote 'bazai iyanin fashi da kyau ba', which the service reads back as 'robbery is not a good idea.', so that spelling is not listed."
+          }
+        ],
+        "fever": [
+          {
+            "word": "zazzabi",
+            "means": "fever",
+            "from": "(b) The service puts 'fever' as 'zazzabi', 'I have a fever.' as 'Ina da zazzabi.' and 'She has a fever.' as 'Tana da zazzabi.', and reads both sentences back as having a fever. Alone it reads 'zazzabi' back as 'temperature'. (c) Its recogniser wrote 'zazabi' three times, one letter out, which the matcher allows, and 'gazabi' once, in the stage's fever sample, which it does not."
+          }
+        ],
+        "swelling": [
+          {
+            "word": "kumbura",
+            "means": "swollen",
+            "from": "(b) The service puts 'My face and hands are swollen.' as 'Fuskata da hannuna sun kumbura.' and 'Her face is swollen.' as 'Fuskarta ta kumbura.', reads them back as swollen, and reads 'kumbura' back as 'swelling'. (c) Its recogniser did not write it any of the three times ('ku bara', 'kuma bura', 'kun ba'), so with this voice it is not expected to be found.",
+            "only_with": [
+              {
+                "word": "fuskata",
+                "from": "(b) 'My face', in the first sentence above; the service reads it back as 'face'. (c) The recogniser wrote 'fusukata' for it, one letter out, which the matcher allows.",
+                "means": "my face"
+              },
+              {
+                "word": "fuskarta",
+                "from": "(b) 'Her face', in 'Fuskarta ta kumbura.' (c) The recogniser wrote 'fuskata' for it.",
+                "means": "her face"
+              },
+              {
+                "word": "hannuna",
+                "from": "(b) 'My hands', in the sentence above; the service reads it back as 'my hand'. (c) The recogniser wrote it correctly.",
+                "means": "my hands"
+              }
+            ]
+          }
+        ],
+        "severe_vomiting": [
+          {
+            "word": "amai",
+            "means": "vomiting",
+            "from": "(b) The service uses it in all three sentences about vomiting: 'Ina ci gaba da amai.' (I keep vomiting), 'Tana amai sosai.' (She is vomiting a lot), 'Ba na amai.' (I am not vomiting). It reads the word back as 'throw' and the sentences as 'I keep throwing.' and the like: throwing up, but it never says 'vomit'. (c) Its recogniser did not write it once in three tries ('r ama', 'ma', 'anai'), so with this voice it is not expected to be found.",
+            "needs_how_bad": true
+          }
+        ],
+        "painful_urination": [
+          {
+            "word": "fitsari",
+            "means": "urine",
+            "from": "(b) The service puts 'urine' as 'fitsari' and reads it back as 'urine'; 'It hurts when I urinate.' is 'Yana ciwo idan na yi fitsari.', read back as 'It hurts when I urinate.' (c) Its recogniser wrote 'fitsa yi'.",
+            "only_with": [
+              {
+                "word": "ciwo",
+                "from": "(b) The service reads 'ciwo' back as 'pain', and 'Yana ciwo ...' as 'It hurts ...'.",
+                "means": "pain, hurts"
+              }
+            ]
+          }
+        ]
+      },
+      "how_bad": [
+        {
+          "word": "tsanani",
+          "means": "severe",
+          "from": "(b) 'Mai tsanani' is the service's 'very bad' in both 'Ina da ciwon kai mai tsanani.' and 'Ina da ciwo mai tsanani a cikin cikina.', read back as 'severe' each time; alone it reads 'tsanani' back as 'severity'. (c) Its recogniser wrote 'sanani' twice, one letter out, which the matcher allows, and 'tsanani' once."
+        },
+        {
+          "word": "sosai",
+          "means": "very, a lot",
+          "from": "(b) The service reads 'sosai' back as 'very' and puts 'She is vomiting a lot.' as 'Tana amai sosai.' (c) Its recogniser wrote it correctly."
+        },
+        {
+          "word": "ci gaba",
+          "means": "keeps on",
+          "from": "(b) The service puts 'I keep vomiting.' as 'Ina ci gaba da amai.' and reads 'ci gaba' back as 'continuous'. (c) Its recogniser wrote it correctly."
+        }
+      ],
+      "negation": {
+        "before": [
+          {
+            "word": "ba na",
+            "from": "(b) The service puts 'I am not bleeding.' as 'Ba na zubar da jini.' and 'I am not vomiting.' as 'Ba na amai.', and reads them back as 'I don't shed blood.' and 'I'm not throwing.' (c) Its recogniser kept it in 'ba na zuba da jini', twice."
+          },
+          {
+            "word": "ba ni",
+            "from": "(b) The service puts 'I do not have a headache.' as 'Ba ni da ciwon kai.' (c) Its recogniser kept it: 'ba ni da ciwonkai'."
+          },
+          {
+            "word": "ba ta",
+            "from": "(b) The service puts 'She is not bleeding.' as 'Ba ta zubar da jini.' and 'She does not have a fever.' as 'Ba ta da zazzabi.', and reads both back as denials. (c) Its recogniser kept it both times. For a message left by someone speaking for her."
+          },
+          {
+            "word": "ban",
+            "from": "(b) The service puts 'I did not faint.' as 'Ban yi rashin hankali ba.' and reads it back as 'I'm not crazy.': the wrong illness, but the 'not' is there."
+          },
+          {
+            "word": "babu",
+            "from": "(b) The service puts 'There is no blood.' as 'Babu jini.', reads it back as 'There's no blood.', and reads 'babu' back as 'none'."
+          }
+        ],
+        "reach": 1,
+        "stops": [
+          {
+            "word": "ina",
+            "from": "(b) How the service begins her own statement: 'Ina da zazzabi.' (I have a fever), 'Ina zubar da jini.' (I am bleeding). Alone the service reads 'ina' back as 'where'. Listed only to end a denial's reach: a stop can keep a sign and cannot lose one."
+          },
+          {
+            "word": "suna",
+            "from": "(c) How the recogniser wrote that 'ina' twice ('suna da zazabi', 'suna zu ba da jini'). Listed so that its mistake cannot stretch a denial."
+          },
+          {
+            "word": "tana",
+            "from": "(b) The same for a woman spoken of: 'Tana zubar da jini.' (She is bleeding)."
+          },
+          {
+            "word": "amma",
+            "from": "(b) The service reads 'amma' back as 'but'."
+          },
+          {
+            "word": "kuma",
+            "from": "(b) The service reads 'kuma' back as 'and', and joins the two halves of the stage's sample with it."
+          }
+        ],
+        "from": "Hausa says 'not' with 'ba' and a small word after it, before what is denied, and 'babu' for 'there is none'. Each form here is one the service itself used. Read only when right before the sign or one word before it ('ba ni da ciwon kai'), which is as far as the service's own denials go, and never across a word that begins a new statement. Kept that short on purpose: a 'not' that is about something else, said a few words earlier, must not take a sign away. A phrase that is denied takes the words inside it with it, so 'ba na zubar da jini' is not read as a mention of 'jini' either. A bare 'ba' is not a denial here, on purpose: the recogniser writes 'zubar da jini' (bleeding) as 'zu ba da jini', and a bare 'ba' would have denied the very sign it was part of. Seen working on the stage's own sample: 'I am not bleeding. I want to ask when my next visit is.' came back from the recogniser as 'ba na zuba da jini sina so in tambaya ...', and no sign is named in it."
+      },
+      "not_included": [
+        {
+          "sign": "convulsions",
+          "why": "The service has no Hausa for it. It gives 'jijiyoyi' and 'jijiya' (read back as 'veins' and 'vein'), and puts both 'I had a fit this morning.' and 'She had convulsions.' as having got sick ('ciwo'). 'farfadiya' was put to it as a candidate and it reads that back as 'courtyard'."
+        },
+        {
+          "sign": "unconscious",
+          "why": "The service has no Hausa for it. It gives 'ya yi ɓacin rai' (read back as 'he was sad'), 'rashin hankali' (read back as 'crazy' and 'lost my mind') and 'koma baya' (read back as 'Back'). 'suma' was put to it as a candidate and it reads that back as 'also'."
+        },
+        {
+          "sign": "swelling",
+          "word": "ku bara / kuma bura / kumburi",
+          "why": "How the recogniser wrote 'kumbura'. The service reads them back as 'you last year' and 'and brown'. The service's own word for 'swollen' alone, 'kumburi', it reads back as 'inflammation'."
+        },
+        {
+          "sign": "severe_vomiting",
+          "word": "ama / ma / anai / zubar da ciki",
+          "why": "How the recogniser wrote 'amai'. Short, each different, and 'amma' is 'but'. Also 'zubar da ciki', which the service gives for 'vomiting' alone and reads back as 'abortion': on this platform that is not a word to get wrong."
+        },
+        {
+          "sign": "severe_abdominal_pain",
+          "word": "cikina",
+          "why": "The service's 'a cikin cikina' is 'in my stomach' in its sentence, but alone it reads 'cikina' back as 'inside'. Too loose to list beside 'ciwo'."
+        },
+        {
+          "sign": "bleeding",
+          "word": "jingi",
+          "why": "How the recogniser wrote 'jini' once, in 'ba bu jingi'. One letter out in a four-letter word, which the matcher does not allow, and it was seen once."
+        },
+        {
+          "sign": "bleeding",
+          "word": "bana / bani / ba",
+          "why": "Denying words that are not listed. 'bana' and 'bani' are how the recogniser wrote 'ba na' and 'ban yi'; the service reads them back as 'year' and 'give'. A bare 'ba' is explained under negation."
+        }
+      ]
+    }
+  }
+}

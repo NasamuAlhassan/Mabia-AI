@@ -117,7 +117,7 @@ def test_the_stage_lays_out_four_handsets_for_one_woman(client, db, auth):
 
     assert stage["enabled"] is True
     assert stage["demo"] is False, "a database that does not seed is not a demo"
-    assert len(stage["patients"]) == 5
+    assert len(stage["patients"]) == 22
     assert set(stage["patients"][0]) == {
         "id", "name", "village", "weeks", "language", "language_label",
         "risk", "has_open_emergency"}
@@ -366,9 +366,12 @@ def test_a_driver_who_never_picks_up_is_passed_over(client, db, auth):
                               CallSession, second).emergency_id).one())
     assert dispatch.status == "no_answer"
 
+    # Both of Kpale's own drivers have now been tried, so the cascade looks
+    # to the next village: a motorking before a motorbike, and of the two
+    # motorkings the one who has come more often when asked.
     stage = _stage(client, auth, zeinab)
     driver = _phone(stage, "driver")
-    assert driver["name"] == "Salifu Braimah" and driver["call"]["ringing"]
+    assert driver["name"] == "Yussif Neindow" and driver["call"]["ringing"]
     story = _sentences(stage)
     assert "Iddrisu Mohammed did not answer." in story
     assert "Iddrisu Mohammed did not answer, so the next driver is being rung." \
@@ -396,10 +399,10 @@ def test_a_driver_who_accepts_warns_the_facility(client, db, auth):
     assert "Prepare now" in desk[0]["body"]
 
     driver = _phone(stage, "driver")
-    assert driver["name"] == "Salifu Braimah" and driver["call"] is None
+    assert driver["name"] == "Yussif Neindow" and driver["call"] is None
     assert driver["last_call"]["outcome"] == "accepted"
     story = _sentences(stage)
-    assert "Salifu Braimah accepted and is on the way." in story
+    assert "Yussif Neindow accepted and is on the way." in story
     assert any("was told she is coming" in text for text in story)
 
 
@@ -415,7 +418,7 @@ def test_the_facility_board_keeps_her_once_she_has_arrived(client, db, auth):
     hers = [row for row in rows if row["id"] == emergency["id"]]
     assert hers and hers[0]["status"] == "arrived", \
         "recording her arrival removed her from the board"
-    assert hers[0]["arrived_at"] and hers[0]["driver"]["name"] == "Salifu Braimah"
+    assert hers[0]["arrived_at"] and hers[0]["driver"]["name"] == "Yussif Neindow"
 
     r = client.post("/api/emergencies/{}/outcome".format(emergency["id"]),
                     headers=auth, json={"outcome": "care_received", "note": ""})
@@ -1042,11 +1045,17 @@ def test_reset_starts_the_story_again_and_keeps_her_signed_in(
     reviewed.status, reviewed.reviewed_by = "reviewed", worker_id
     db.commit()
     assert db.query(CallSession).count() > 0 and db.query(Message).count() > 3
+    epoch_before = client.get("/api/auth/me", headers=auth).json()["epoch"]
 
     r = client.post("/api/simulator/reset", headers=auth)
-    assert r.status_code == 200 and r.json() == {"ok": True}
+    assert r.status_code == 200 and r.json()["ok"] is True
+    # The rebuilt database says it is a different one, which is how a browser
+    # knows that the caseload it kept offline is from before.
+    epoch_after = r.json()["epoch"]
+    assert epoch_after and epoch_after != epoch_before
+    assert client.get("/api/health").json()["epoch"] == epoch_after
     db.expire_all()
-    assert order == [("hashed", 5)], "the PINs were hashed after the delete"
+    assert order == [("hashed", 22)], "the PINs were hashed after the delete"
 
     # A second reset straight away is refused: in a loop this is a way to
     # keep the demo unusable for everyone else looking at it.
@@ -1055,19 +1064,25 @@ def test_reset_starts_the_story_again_and_keeps_her_signed_in(
     assert "reset a moment ago" in again.json()["detail"]
     assert 1 <= int(again.headers["retry-after"]) <= stage.RESET_COOLDOWN_SECONDS
 
-    # The seeded caseload, and only that.
+    # The seeded caseload, and only that. What this module did to it is
+    # gone: the one open emergency is Amina's again, and the only drivers
+    # ever asked are the ones in the four months the seed writes.
     assert db.query(CallSession).count() == 0
-    assert db.query(Dispatch).count() == 0
+    past = {e.id for e in db.query(Emergency).filter(Emergency.status == "closed")}
+    assert {d.emergency_id for d in db.query(Dispatch).all()} <= past
     assert db.query(User).count() == 4
     assert {p.phone: p.id for p in db.query(Patient).all()} == ids_before
-    assert {p.language for p in db.query(Patient).all()} == {"dagbani"}
-    assert [e.status for e in db.query(Emergency).all()] == ["pending_validation"]
+    assert {p.language for p in db.query(Patient).all()} == {
+        "dagbani", "hausa", "kusaal", "twi"}
+    assert sorted(e.status for e in db.query(Emergency).all()) == (
+        ["closed"] * 5 + ["pending_validation"])
     assert [m.kind for m in db.query(Message).all()] == ["red_alert"]
 
-    # The same token, the same worker.
+    # The same token, the same worker, and the new database's id.
     me = client.get("/api/auth/me", headers=auth)
     assert me.status_code == 200, "a reset signed the worker out"
     assert me.json()["phone"] == CHO and me.json()["id"] == worker_id
+    assert me.json()["epoch"] == epoch_after
 
     stage = _stage(client, auth)
     assert stage["patient"]["name"] == "Hawa Sulemana"

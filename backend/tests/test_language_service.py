@@ -152,9 +152,25 @@ def test_speech_is_asked_for_with_the_arguments_the_space_takes(space):
     assert space["gets"][-1] == SPACE + "/gradio_api/file=/tmp/x.wav"
 
 
-def test_english_is_a_voice_too(space):
+def test_english_is_spoken_by_our_own_voice(space, monkeypatch):
+    # The English voice is ours like the others, so it is on with nothing set.
+    monkeypatch.delenv("TEKYEREMA_ENGLISH_VOICE", raising=False)
+    assert tekyerema.has_voice("english")
+    assert "tekyerema" in pipeline.providers_for("english")
     assert tekyerema.synthesise("Do you have a fever?", "english").ok
     assert space["posts"][0][1]["data"][1] == "eng"
+
+
+def test_a_deployment_can_switch_the_english_voice_off(space, monkeypatch):
+    # With it off nothing is asked of the service in English, and the other
+    # languages are untouched.
+    monkeypatch.setenv("TEKYEREMA_ENGLISH_VOICE", "0")
+    result = tekyerema.synthesise("Do you have a fever?", "english")
+    assert not result.ok and result.error == tekyerema.ENGLISH_VOICE_OFF
+    assert space["posts"] == []
+    assert not tekyerema.has_voice("english")
+    assert tekyerema.has_voice("dagbani")
+    assert "tekyerema" not in pipeline.providers_for("english")
 
 
 def test_someone_waiting_is_given_a_shorter_wait_than_a_batch(space):
@@ -394,13 +410,27 @@ def test_the_bench_only_speaks_when_asked(client, db, auth, space):
     assert [name for name, _ in space["posts"]] == ["translate"]
 
 
-def test_the_bench_speaks_english_without_translating_it(client, db, auth, space):
+def test_the_bench_speaks_english_without_translating_it(
+        client, db, auth, space, monkeypatch):
+    monkeypatch.delenv("TEKYEREMA_ENGLISH_VOICE", raising=False)
     body = client.post("/api/language/preview", headers=auth, params={
         "text": "Do you have a fever?", "language": "english",
         "speak": "true"}).json()
     assert body["translated"] == "Do you have a fever?"
     assert body["provider"] == "source" and body["audio_b64"]
     assert [name for name, _ in space["posts"]] == ["tts_voice"]
+
+
+def test_the_bench_says_why_english_has_no_voice(
+        client, db, auth, space, monkeypatch):
+    monkeypatch.setenv("TEKYEREMA_ENGLISH_VOICE", "0")
+    body = client.post("/api/language/preview", headers=auth, params={
+        "text": "Do you have a fever?", "language": "english",
+        "speak": "true"}).json()
+    assert body["translated"] == "Do you have a fever?"
+    assert body["audio_b64"] is None
+    assert body["audio_error"] == tekyerema.ENGLISH_VOICE_OFF
+    assert space["posts"] == []
 
 
 def test_a_voice_that_fails_does_not_take_the_translation_with_it(

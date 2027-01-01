@@ -23,7 +23,7 @@ from typing import Dict, List, Optional, Tuple
 from xml.sax.saxutils import unescape
 
 from .. import prompts
-from ..language import pipeline
+from ..language import pipeline, tekyerema, yesno
 from ..language.catalogue import catalogue
 from ..models import CallSession, Driver, Facility, Phrase, User
 from . import ivr
@@ -178,6 +178,46 @@ def options(session: CallSession, xml: str) -> List[Tuple[str, str]]:
     return [("1", "Yes"), ("2", "No"), NURSE_OPTION]
 
 
+# The steps of her call that are a plain yes or no: is this a good time, each
+# danger sign, each food, the birth plan. Key 1 is the yes at every one.
+_YES_NO_STATES = (ivr.GREET, ivr.DANGER, ivr.DIET, ivr.BIRTH_PLAN)
+
+
+def yes_no(session: CallSession, xml: Optional[str]) -> bool:
+    """Whether this step asks her a question a yes or a no answers.
+
+    Her own calls only. The hotline's first question is a menu of three, not
+    a yes or no. A driver's "can you go" is one, but what he says sends a man
+    out of his house at night, and that stays a key he presses himself.
+    """
+    if "<GetDigits" not in (xml or "") or session.ended_at is not None:
+        return False
+    if session.purpose not in ("outreach", "hotline"):
+        return False
+    state = session.state or ivr.GREET
+    if state == ivr.GREET and session.purpose == "hotline":
+        return False
+    return state in _YES_NO_STATES
+
+
+def can_hear(language: Optional[str]) -> bool:
+    """Whether there is a recogniser to send a spoken answer to: the language
+    service is configured, it has one for her language, and Mabia trusts it
+    enough to use (see tekyerema.hears)."""
+    return (bool(language) and tekyerema.configured()
+            and tekyerema.supports(language) and tekyerema.hears(language))
+
+
+def speakable(session: CallSession, xml: Optional[str]) -> bool:
+    """Whether the stage's phone should offer to take this answer aloud.
+
+    True exactly when /api/simulator/say would accept one. On the demo stage
+    only: a turn is only ever drawn for a simulator call, and the route
+    itself refuses if the provider is anything else.
+    """
+    return yes_no(session, xml) and can_hear(session.language or "english")
+
+
 def connecting(db, xml: str) -> List[dict]:
     """Who the call is being handed to, in the order they are rung.
 
@@ -214,11 +254,19 @@ def turn(db, session: CallSession, xml: Optional[str] = None) -> Optional[dict]:
     if not xml:
         return None
     choices = options(session, xml)
+    can_say = speakable(session, xml)
     return {
         "parts": parts(db, session.language or "english", xml),
         "expects": "digit" if choices else "none",
         "options": [{"digit": digit, "label": label}
                     for digit, label in choices],
+        # Whether she may answer this one aloud instead of pressing a key.
+        "speakable": can_say,
+        # The sample answers worth offering in her language: the ones the
+        # recogniser is known to hear when the machine voice says them.
+        "sample_answers": (yesno.sample_heard(session.language or "english")
+                           if can_say and tekyerema.has_voice(
+                               session.language or "english") else []),
         "connecting": connecting(db, xml),
         "ended": session.ended_at is not None,
         "outcome": session.outcome,

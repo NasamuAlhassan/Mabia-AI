@@ -55,29 +55,58 @@ def run_due(db: Session = Depends(get_db),
 
 @router.get("/due")
 def list_due(db: Session = Depends(get_db), user: User = Depends(current_user)):
+    """Contacts to make today, and the ones from earlier days still not made.
+
+    Only contacts that are owed. One that fell due before she was enrolled is
+    not "pending", so it is neither here nor late: see
+    services.BEFORE_ENROLMENT.
+    """
+    today = dt.date.today()
     rows = []
     for contact in services.due_contacts(db):
         patient = db.get(Patient, contact.patient_id)
         if not patient or not can_reach(patient, user):
             continue
+        late = (today - contact.due_date).days
         rows.append({"contact_id": contact.id, "patient_id": patient.id,
                      "name": patient.name, "community": patient.community,
                      "week": contact.week, "due_date": contact.due_date,
                      "attempts": contact.attempts,
-                     "include_diet": contact.include_diet})
-    return {"due": rows, "count": len(rows)}
+                     "include_diet": contact.include_diet,
+                     "overdue": late > 0, "days_overdue": max(0, late)})
+    return {"due": rows, "count": len(rows),
+            "overdue": sum(1 for row in rows if row["overdue"])}
 
 
 @router.get("/schedule/{patient_id}")
 def schedule(patient_id: str, db: Session = Depends(get_db),
              user: User = Depends(current_user)):
-    patient_in_reach(db, patient_id, user)
+    patient = patient_in_reach(db, patient_id, user)
     rows = (db.query(Contact)
               .filter(Contact.patient_id == patient_id)
               .order_by(Contact.due_date).all())
     today = dt.date.today()
-    return {"contacts": [{
-        "id": c.id, "week": c.week, "due_date": c.due_date, "status": c.status,
-        "attempts": c.attempts, "include_diet": c.include_diet,
-        "overdue": c.status == "pending" and c.due_date < today,
-    } for c in rows]}
+
+    def overdue(contact) -> bool:
+        return contact.status == "pending" and contact.due_date < today
+
+    # What the line above her schedule is counted from. Contacts from before
+    # she joined are listed, because the schedule is drawn from all eight, and
+    # are left out of every count: a woman enrolled at 36 weeks has three
+    # contacts to make, not eight with five already behind her.
+    owed = [c for c in rows if c.status != services.BEFORE_ENROLMENT]
+    return {
+        "enrolled_on": services.enrolled_on(db, patient),
+        "summary": {
+            "scheduled": len(owed),
+            "done": sum(1 for c in owed if c.status == "done"),
+            "missed": sum(1 for c in owed if c.status == "missed"),
+            "overdue": sum(1 for c in owed if overdue(c)),
+            "before_enrolment": len(rows) - len(owed),
+        },
+        "contacts": [{
+            "id": c.id, "week": c.week, "due_date": c.due_date,
+            "status": c.status, "attempts": c.attempts,
+            "include_diet": c.include_diet, "completed_at": c.completed_at,
+            "overdue": overdue(c),
+        } for c in rows]}

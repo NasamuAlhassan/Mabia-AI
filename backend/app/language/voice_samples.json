@@ -1,0 +1,31 @@
+{
+  "about": "Sample messages for the demo stage, for a hall where no microphone can be used. Written in English. When one is chosen the language service translates it into her language and speaks it, and that clip is then recognised, translated back and read for danger signs exactly as a recording would be. See samples.py.",
+  "expects_means": "The danger signs the English wording itself names, by the rules in understanding.py. It is what a perfect round trip would find, and a test checks it against the rules. What the round trip really finds is whatever comes back.",
+  "samples": [
+    {
+      "key": "bleeding_headache",
+      "english": "I am bleeding and I have a very bad headache.",
+      "expects": ["bleeding", "severe_headache"]
+    },
+    {
+      "key": "baby_not_moving",
+      "english": "My baby has not moved since yesterday.",
+      "expects": ["reduced_fetal_movement"]
+    },
+    {
+      "key": "fever_swelling",
+      "english": "I have a fever and my face and hands are swollen.",
+      "expects": ["fever", "swelling"]
+    },
+    {
+      "key": "not_bleeding",
+      "english": "I am not bleeding. I want to ask when my next visit is.",
+      "expects": []
+    },
+    {
+      "key": "feeling_well",
+      "english": "I am feeling well today. Thank you for calling me.",
+      "expects": []
+    }
+  ]
+}

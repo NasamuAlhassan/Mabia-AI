@@ -678,6 +678,36 @@ def signs_reported(db: Session, session: CallSession,
 hotline_signs_reported = signs_reported
 
 
+def voice_message_left(db: Session, patient: Patient, signs: List[str],
+                       transcribed: bool) -> bool:
+    """She left a message in her own words: tell her health worker it is there.
+
+    Sent whenever no other alert carried the message -- nothing was recognised
+    in it, only an amber sign was, the sign is one her open case already
+    names, or the recording could not be put into words at all. A message
+    nobody is told about is a message nobody hears, and "no danger sign was
+    recognised" is a statement about the machine, not about her.
+    """
+    open_case = (db.query(Emergency)
+                   .filter(Emergency.patient_id == patient.id,
+                           Emergency.status.in_(OPEN_STATES)).first())
+    if not transcribed:
+        what = "left a spoken message that could not be transcribed"
+    elif signs:
+        what = "left a spoken message that mentions: {}".format(
+            labels_for(["sign." + s for s in signs], limit=3)
+            or ", ".join(signs))
+    else:
+        # Said as what the machine did, not as what is true of her.
+        what = "left a spoken message. No danger sign was recognised in it"
+    return _alert_cho(db, patient,
+                      "{} {}.{} Listen to it in Mabia. Call her: {}".format(
+                          patient.name, what,
+                          " Her case is still {}.".format(
+                              open_case.status.replace("_", " "))
+                          if open_case else "", patient.phone))
+
+
 def _alert_cho(db: Session, patient: Patient, body: str) -> bool:
     """Tell the worker responsible for her. Returns whether it actually sent."""
     cho = db.get(User, patient.assigned_cho_id) if patient.assigned_cho_id else None
@@ -760,26 +790,114 @@ WHO_CONTACT_WEEKS = [12, 20, 26, 30, 34, 36, 38, 40]
 DIET_CONTACT_WEEKS = {12, 26, 34, 38}
 
 
-def build_contact_schedule(db: Session, patient: Patient) -> List:
+# A scheduled contact that fell due before she joined the programme. The WHO
+# schedule is counted from conception, so a woman enrolled at 36 weeks is
+# given contacts at 12, 20, 26, 30 and 34 weeks that nobody could have made.
+# They used to be "pending" like any other, which made every one of them
+# overdue by months on the day she was enrolled: she was rung for each in
+# turn, the visits list opened on "Week 12 contact, overdue by 6 months", and
+# the completion figure counted five failures against a programme that had
+# not met her yet. They stay on her schedule, because it is drawn from all
+# eight, and they are never due, never rung and never counted as missed.
+BEFORE_ENROLMENT = "before_enrolment"
+
+
+def _as_day(when) -> Optional[dt.date]:
+    """A date from a date or a time, read in UTC, and never after today."""
+    if when is None:
+        return None
+    if isinstance(when, dt.datetime):
+        if when.tzinfo is not None:
+            when = when.astimezone(dt.timezone.utc).replace(tzinfo=None)
+        when = when.date()
+    # A handset set to next month must not retire the contacts due this week.
+    return min(when, dt.date.today())
+
+
+def enrolled_on(db: Session, patient: Patient) -> dt.date:
+    """The day she joined the programme.
+
+    Her enrolment event first, because it says when she was enrolled and not
+    when the server heard: a worker with no signal enrols her on Monday and
+    syncs on Friday, and the contact that fell due on Wednesday was hers to
+    have. Then the moment her consent was recorded, then the record itself. A
+    record with none of the three is being written now.
+    """
+    from .models import Event
+    first = (db.query(Event.occurred_at)
+               .filter(Event.patient_id == patient.id,
+                       Event.event_type == ev.ENROLMENT)
+               .order_by(Event.occurred_at.asc()).first())
+    when = (first[0] if first else None) or patient.consent_at or patient.created_at
+    return _as_day(when) or dt.date.today()
+
+
+def build_contact_schedule(db: Session, patient: Patient,
+                           enrolled=None) -> List:
+    """Her eight contacts, with the ones from before she joined set aside.
+
+    `enrolled` is for a caller that knows the day and has not written it down
+    yet: an enrolment queued offline builds the schedule before its event is
+    stored. Left out, it is read from her record.
+    """
     from .models import Contact
     if not patient.edd:
         return []
     conception = patient.edd - dt.timedelta(weeks=40)
+    joined = _as_day(enrolled) or enrolled_on(db, patient)
+    already = {week for (week,) in
+               db.query(Contact.week)
+                 .filter(Contact.patient_id == patient.id,
+                         Contact.kind == "anc").all()}
     created = []
     for week in WHO_CONTACT_WEEKS:
-        due = conception + dt.timedelta(weeks=week)
-        existing = (db.query(Contact)
-                      .filter(Contact.patient_id == patient.id,
-                              Contact.week == week, Contact.kind == "anc")
-                      .first())
-        if existing:
+        if week in already:
             continue
+        due = conception + dt.timedelta(weeks=week)
         contact = Contact(patient_id=patient.id, week=week, due_date=due,
-                          kind="anc", include_diet=week in DIET_CONTACT_WEEKS)
+                          kind="anc", include_diet=week in DIET_CONTACT_WEEKS,
+                          status=BEFORE_ENROLMENT if due < joined else "pending")
         db.add(contact)
         created.append(contact)
     db.flush()
     return created
+
+
+def settle_contacts_before_enrolment(db: Session) -> int:
+    """Apply the rule above to schedules built before there was one.
+
+    Run at startup. A database that was enrolling women before this rule
+    holds their early contacts as "pending", or as "missed" once the scheduler
+    had rung three times for a visit that was never owed. Contacts already
+    made are left as made: she was spoken to, whatever the week was called.
+
+    Two queries however many women there are, and one once nothing is left to
+    change: startup is the one place a slow loop stops the service existing
+    rather than merely being slow.
+    """
+    from sqlalchemy import func
+    from .models import Contact, Event
+
+    today = dt.date.today()
+    stale = (db.query(Contact, Patient.consent_at, Patient.created_at)
+               .join(Patient, Patient.id == Contact.patient_id)
+               .filter(Contact.kind == "anc",
+                       Contact.status.in_(("pending", "missed")),
+                       Contact.due_date < today).all())
+    if not stale:
+        return 0
+    first_event = dict(db.query(Event.patient_id, func.min(Event.occurred_at))
+                         .filter(Event.event_type == ev.ENROLMENT)
+                         .group_by(Event.patient_id).all())
+    changed = 0
+    for contact, consent_at, created_at in stale:
+        joined = _as_day(first_event.get(contact.patient_id)
+                         or consent_at or created_at)
+        if joined is not None and contact.due_date < joined:
+            contact.status = BEFORE_ENROLMENT
+            changed += 1
+    db.flush()
+    return changed
 
 
 # How long an emergency may sit before somebody is reminded it exists. Chosen

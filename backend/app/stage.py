@@ -24,9 +24,9 @@ from sqlalchemy import or_
 
 from . import events as ev
 from . import phones as numbers
-from . import prompts, services
+from . import prompts, services, voice_reports
 from . import settings_store as store
-from .config import demo_mode
+from .config import demo_mode, public_demo
 from .engines.risk import labels_for
 from .language import warmup
 from .models import (CallSession, CareCircleMember, Dispatch, Driver, Emergency,
@@ -86,14 +86,23 @@ def why_not_a_demo(db) -> Optional[str]:
     if db.query(User).filter(User.id.notin_(seeded)).count():
         return "There are workers here besides the demo's own."
 
+    if real_people_here(db):
+        return ("Calls or messages in this database went out through a "
+                "real provider.")
+    return None
+
+
+def real_people_here(db) -> bool:
+    """Whether a call or a text in this database ever left through a real
+    provider. One is enough: there are real people in these records then,
+    whatever the provider is set to today."""
     for model in (CallSession, Message):
         real = (db.query(model)
                   .filter(or_(model.provider.is_(None),
                               model.provider != "simulator")).count())
         if real:
-            return ("Calls or messages in this database went out through a "
-                    "real provider.")
-    return None
+            return True
+    return False
 
 
 # A reset rebuilds the whole database, and the stage of everyone else looking
@@ -170,6 +179,11 @@ def reset(db) -> None:
     seed(db, pin_hashes)
     db.flush()
 
+    # The recordings of the spoken messages just deleted. The sample clips
+    # stay: they are a machine voice reading test sentences, and cost the
+    # language service real time to make.
+    voice_reports.forget_all()
+
     workers = {worker.id for worker in db.query(User).all()}
     for phrase_id, reviewer in reviewers.items():
         if reviewer in workers:
@@ -214,6 +228,11 @@ def view(db, user: User, patient_id: Optional[str] = None) -> dict:
     return {
         "enabled": True,
         "demo": is_demo(db),
+        # Anyone can sign in here, so a recording made on this stage can be
+        # played by other visitors until it is let go. The page says so
+        # before she speaks.
+        "public_demo": public_demo(),
+        "recordings_minutes": voice_reports.PUBLIC_DEMO_MINUTES,
         "patients": listed,
         "patient": {**_listed(db, patient), "phone": patient.phone},
         "phones": phones,
@@ -465,11 +484,12 @@ def _timeline(db, user: User, patient: Patient, phones: List[dict]) -> List[dict
                for p in reversed(phones) if p["phone"]}
     items: List[dict] = []
 
-    def add(at, kind: str, text: str, slot: Optional[str] = None) -> None:
+    def add(at, kind: str, text: str, slot: Optional[str] = None,
+            voice: Optional[dict] = None) -> None:
         at = _when(at)
         if at is not None:
             items.append({"at": at, "kind": kind, "text": text, "slot": slot,
-                          "_n": len(items)})
+                          "voice": voice, "_n": len(items)})
 
     def who(phone: Optional[str]) -> str:
         return _owner(db, patient, phone)
@@ -503,6 +523,18 @@ def _timeline(db, user: User, patient: Patient, phones: List[dict]) -> List[dict
                 continue
             if prompt == "hangup":
                 hung_up = entry
+                continue
+            if prompt == "spoken":
+                # An answer she gave aloud. What it was taken to mean is the
+                # keypress that follows it, told by the next entry as usual.
+                add(entry.get("at"), "voice", _spoken(entry), slot,
+                    voice={"kind": "answer",
+                           "heard": entry.get("text"),
+                           "english": entry.get("english"),
+                           "language": entry.get("language"),
+                           "understood": entry.get("understood"),
+                           "sample": bool(entry.get("sample")),
+                           "signs": [], "audio_url": None})
                 continue
             text = _said(prompt, entry.get("pressed"), name,
                          call.purpose == "driver")
@@ -556,6 +588,11 @@ def _timeline(db, user: User, patient: Patient, phones: List[dict]) -> List[dict
                  else "{} asked for transport and no driver is registered "
                       "for her village.".format(first)), "mother")
 
+    # --- what she said in her own words ------------------------------------
+    for report in voice_reports.for_patient(db, patient.id, limit=12):
+        add(report["at"], "voice", _message(first, report), "mother",
+            voice={"kind": "message", **report})
+
     # --- texts -------------------------------------------------------------
     texts = (db.query(Message)
                .filter(Message.patient_id == patient.id)
@@ -600,8 +637,71 @@ def _timeline(db, user: User, patient: Patient, phones: List[dict]) -> List[dict
                 "{} arrived at {}.".format(first, place))
 
     items.sort(key=lambda item: (item["at"], item["_n"]), reverse=True)
-    return [{"at": item["at"], "kind": item["kind"], "text": item["text"],
-             "slot": item["slot"]} for item in items[:MAX_TIMELINE]]
+    out = []
+    for item in items[:MAX_TIMELINE]:
+        row = {"at": item["at"], "kind": item["kind"], "text": item["text"],
+               "slot": item["slot"]}
+        # Only on the entries that are something she said aloud: what was
+        # heard, what it means in English, and what was made of it.
+        if item["voice"] is not None:
+            row["voice"] = item["voice"]
+        out.append(row)
+    return out
+
+
+def _quoted(text: Optional[str], most: int = 160) -> str:
+    """Her words in quotation marks, as the end of a sentence: a full stop
+    is added unless what she said already ends in one."""
+    text = " ".join((text or "").split())
+    if len(text) > most:
+        text = text[:most - 1].rstrip() + "\u2026"
+    return '"{}"{}'.format(text, "" if text[-1:] in ".!?\u2026" else ".")
+
+
+def _spoken(entry: dict) -> str:
+    """An answer she gave aloud during a call, as a sentence."""
+    heard, english = entry.get("text"), entry.get("english")
+    understood = entry.get("understood")
+    if not heard:
+        return ("She answered aloud and no words could be made out, so "
+                "nothing was recorded and she is asked to press a key.")
+    said = "She said: {}".format(_quoted(heard))
+    if understood in ("yes", "no"):
+        # A yes or a no is decided from her own word, against the word table.
+        # The service's translation of one short word is often wrong ("ane",
+        # a Twi yes, came back as "I don't know"), and printing it beside the
+        # answer that was taken makes the right answer look like a mistake.
+        return "{} Heard as: {}.".format(said, understood)
+    if english and english.strip().lower() != heard.strip().lower():
+        said += " In English: {}".format(_quoted(english))
+    return ("{} Heard as: neither a yes nor a no, so nothing was recorded "
+            "and she is asked to press a key.".format(said))
+
+
+def _message(first: str, report: dict) -> str:
+    """A message she left in her own words, as a sentence."""
+    heard, english = report.get("heard"), report.get("english")
+    if not heard:
+        return ("{} left a spoken message that could not be transcribed. "
+                "The recording went to her health worker to listen to."
+                .format(first))
+    said = "{} left a spoken message. She said: {}".format(
+        first, _quoted(heard))
+    labels = [s.get("label") or s.get("code") for s in report.get("signs") or []]
+    if not english:
+        if labels:
+            # Her own words are read even when they cannot be translated.
+            return ("{} It could not be translated. Heard in her own words "
+                    "as: {}. The recording went to her health worker to "
+                    "listen to.".format(said, ", ".join(labels)))
+        return ("{} It could not be translated, so the recording went to her "
+                "health worker to listen to.".format(said))
+    if english.strip().lower() != heard.strip().lower():
+        said += " In English: {}".format(_quoted(english))
+    if labels:
+        return "{} Heard as: {}.".format(said, ", ".join(labels))
+    return ("{} Heard as: no danger sign. Her health worker is told all the "
+            "same.".format(said))
 
 
 def _owner(db, patient: Patient, phone: Optional[str]) -> str:

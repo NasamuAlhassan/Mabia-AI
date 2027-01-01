@@ -114,7 +114,9 @@ def _materialise_enrolment(db: Session, item, user: User) -> Optional[str]:
         assigned_cho_id=user.id, facility_id=user.facility_id)
     db.add(patient)
     db.flush()
-    services.build_contact_schedule(db, patient)
+    # Enrolled when the worker filled the form in, not when this batch got
+    # through: a contact that fell due in between was hers to have.
+    services.build_contact_schedule(db, patient, enrolled=item.occurred_at)
     return patient.id
 
 
@@ -212,9 +214,13 @@ def _expand_visit(db: Session, item, patient_id: str, user: User) -> None:
 # unconfirmed; "emergency_raised" marked her RED with no emergency to close.
 # A delivery is not on this list: it is something a worker reports, and sync
 # is the only way to record one.
+#
+# A voice message is on it. What she said, and what was heard in it, is what
+# her health worker reads before confirming or cancelling an emergency: a
+# device that could write one could put words in her mouth.
 SERVER_ONLY = {ev.CALL_ATTEMPTED, ev.CALL_COMPLETED, ev.EMERGENCY_RAISED,
                ev.EMERGENCY_VALIDATED, ev.REFERRAL_OUTCOME, ev.NURSE_ROUTED,
-               ev.TRANSPORT_REQUESTED, ev.RED_CLOSED}
+               ev.TRANSPORT_REQUESTED, ev.RED_CLOSED, ev.VOICE_REPORT}
 
 
 @router.post("/push")
